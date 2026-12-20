@@ -1,0 +1,247 @@
+"""Local development HTTP server implementing the same API contract without AWS."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from downloader import (
+    ValidationError,
+    build_content_disposition,
+    classify_error_message,
+    download_media,
+    validate_format,
+    validate_job_id,
+    validate_quality,
+    validate_url,
+)
+
+BASE_DIR = Path(os.environ.get("LOCAL_DOWNLOAD_DIR", "/tmp/ovd-local"))
+HOST = os.environ.get("LOCAL_HOST", "0.0.0.0")
+PORT = int(os.environ.get("LOCAL_PORT", "8080"))
+COOKIES_PATH = Path(os.environ.get("LOCAL_COOKIES_PATH", "/cookies/cookies.txt"))
+MAX_FILESIZE_MB = int(os.environ.get("MAX_FILESIZE_MB", "400"))
+MAX_DURATION_SEC = int(os.environ.get("MAX_DURATION_SEC", "7200"))
+
+_jobs: dict[str, dict[str, Any]] = {}
+_jobs_lock = threading.Lock()
+
+
+def _is_allowed_origin(origin: str) -> bool:
+    if not origin:
+        return False
+    if origin == "null":
+        return True
+    parsed = urlparse(origin)
+    return parsed.hostname in {"localhost", "127.0.0.1"}
+
+
+def _set_job(job_id: str, data: dict[str, Any]) -> None:
+    with _jobs_lock:
+        payload = dict(data)
+        payload["jobId"] = job_id
+        payload["updatedAt"] = int(time.time())
+        _jobs[job_id] = payload
+
+
+def _get_job(job_id: str) -> dict[str, Any] | None:
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        return dict(job) if job else None
+
+
+def _run_job(job_id: str, url: str, fmt: str, quality: str) -> None:
+    work_dir = BASE_DIR / job_id
+    try:
+        _set_job(job_id, {"status": "downloading", "format": fmt, "quality": quality})
+        cookies = COOKIES_PATH if COOKIES_PATH.is_file() else None
+        result = download_media(
+            url=url,
+            fmt=fmt,
+            quality=quality,
+            work_dir=work_dir,
+            max_filesize_mb=MAX_FILESIZE_MB,
+            max_duration_sec=MAX_DURATION_SEC,
+            cookies_path=cookies,
+        )
+        _set_job(
+            job_id,
+            {
+                "status": "done",
+                "filepath": result["filepath"],
+                "filename": result["filename"],
+                "utf8Filename": result["utf8_filename"],
+                "title": result["title"],
+                "duration": result["duration"],
+                "filesize": result["filesize"],
+                "format": result["format"],
+                "contentType": result["content_type"],
+            },
+        )
+    except Exception as exc:
+        _set_job(
+            job_id,
+            {
+                "status": "error",
+                "format": fmt,
+                "quality": quality,
+                "error": classify_error_message(exc),
+            },
+        )
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+class LocalHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        print(f"[local] {self.address_string()} - {format % args}")
+
+    def _add_cors_headers(self) -> None:
+        origin = self.headers.get("Origin", "")
+        if _is_allowed_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "content-type")
+
+    def _send_json(self, code: int, payload: dict[str, Any]) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self._add_cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self.send_response(204)
+        self._add_cors_headers()
+        self.end_headers()
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        if parsed.path != "/jobs":
+            self._send_json(404, {"error": "Rota não encontrada."})
+            return
+
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > 64 * 1024:
+            self._send_json(413, {"error": "Payload muito grande."})
+            return
+
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            url = validate_url(body.get("url"))
+            fmt = validate_format(body.get("format", "mp4"))
+            quality = validate_quality(body.get("quality", "best"))
+        except json.JSONDecodeError:
+            self._send_json(400, {"error": "JSON inválido."})
+            return
+        except ValidationError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+
+        job_id = str(uuid.uuid4())
+        _set_job(job_id, {"status": "queued", "format": fmt, "quality": quality})
+        thread = threading.Thread(
+            target=_run_job, args=(job_id, url, fmt, quality), daemon=True
+        )
+        thread.start()
+        self._send_json(202, {"jobId": job_id, "status": "queued"})
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path.startswith("/jobs/"):
+            raw_job_id = path[len("/jobs/") :]
+            try:
+                job_id = validate_job_id(raw_job_id)
+            except ValidationError:
+                self._send_json(400, {"error": "ID de job inválido."})
+                return
+
+            job = _get_job(job_id)
+            if not job:
+                self._send_json(404, {"error": "Job não encontrado."})
+                return
+
+            resp: dict[str, Any] = {
+                "jobId": job_id,
+                "status": job["status"],
+            }
+            for field in (
+                "format",
+                "quality",
+                "title",
+                "filename",
+                "duration",
+                "filesize",
+                "error",
+            ):
+                if field in job and job[field] is not None:
+                    resp[field] = job[field]
+
+            if job["status"] == "done":
+                host_header = self.headers.get("Host") or f"localhost:{PORT}"
+                resp["downloadUrl"] = f"http://{host_header}/files/{job_id}"
+            self._send_json(200, resp)
+            return
+
+        if path.startswith("/files/"):
+            raw_job_id = path[len("/files/") :]
+            try:
+                job_id = validate_job_id(raw_job_id)
+            except ValidationError:
+                self._send_json(400, {"error": "ID de job inválido."})
+                return
+
+            job = _get_job(job_id)
+            if not job or job.get("status") != "done":
+                self._send_json(404, {"error": "Arquivo não encontrado."})
+                return
+
+            filepath = Path(job["filepath"])
+            if not filepath.is_file():
+                self._send_json(404, {"error": "Arquivo expirado."})
+                return
+
+            size = filepath.stat().st_size
+            disposition = build_content_disposition(
+                job["filename"], job.get("utf8Filename", job["filename"])
+            )
+            self.send_response(200)
+            self._add_cors_headers()
+            self.send_header("Content-Type", job.get("contentType", "application/octet-stream"))
+            self.send_header("Content-Disposition", disposition)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with filepath.open("rb") as f:
+                shutil.copyfileobj(f, self.wfile)
+            return
+
+        self._send_json(404, {"error": "Rota não encontrada."})
+
+
+def main() -> None:
+    BASE_DIR.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer((HOST, PORT), LocalHandler)
+    print(f"OnlineVideoDownloader local server listening on http://{HOST}:{PORT}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

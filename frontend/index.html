@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video Downloader — Privado e sem anúncios</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">↓</span>
+        <div>
+          <h1>Video Downloader</h1>
+          <p class="subtitle">YouTube &amp; Instagram · MP4 ou MP3 · Zero anúncios</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="statusBadge" class="badge badge-unconfigured">Não configurado</span>
+        <button id="openConfigBtn" type="button" class="btn-secondary">Configurar</button>
+      </div>
+    </header>
+
+    <main class="card">
+      <form id="downloadForm" novalidate>
+        <label for="urlInput" class="label">Link do vídeo, short ou reel</label>
+        <div class="url-row">
+          <input
+            id="urlInput"
+            type="url"
+            inputmode="url"
+            placeholder="https://www.youtube.com/watch?v=... ou https://www.instagram.com/reel/..."
+            autocomplete="off"
+            required
+          />
+          <button id="clearUrlBtn" type="button" class="btn-ghost" title="Limpar URL" hidden>✕</button>
+        </div>
+
+        <div class="controls-row">
+          <div class="format-group">
+            <span class="label">Formato</span>
+            <div class="segmented" role="radiogroup" aria-label="Formato de saída">
+              <label class="segmented-item">
+                <input type="radio" name="format" value="mp4" checked />
+                <span>MP4 (Vídeo)</span>
+              </label>
+              <label class="segmented-item">
+                <input type="radio" name="format" value="mp3" />
+                <span>MP3 (Áudio)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="quality-group" id="qualityGroup">
+            <label for="qualitySelect" class="label">Qualidade</label>
+            <select id="qualitySelect">
+              <option value="best">Melhor disponível</option>
+              <option value="1080">1080p (Full HD)</option>
+              <option value="720" selected>720p (HD)</option>
+              <option value="480">480p (Leve)</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="submitBtn" type="submit" class="btn-primary">
+          Baixar agora
+        </button>
+      </form>
+
+      <section id="resultArea" class="result-area" hidden aria-live="polite">
+        <div id="progressState" class="state-box" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <div>
+            <strong id="progressTitle">Enviando solicitação…</strong>
+            <p id="progressDetail" class="muted">Aguarde alguns segundos.</p>
+          </div>
+        </div>
+
+        <div id="errorState" class="state-box state-error" hidden>
+          <div>
+            <strong>Não foi possível concluir</strong>
+            <p id="errorMessage"></p>
+          </div>
+        </div>
+
+        <div id="doneState" class="state-box state-done" hidden>
+          <div class="done-info">
+            <strong id="doneTitle">Arquivo pronto</strong>
+            <p id="doneMeta" class="muted"></p>
+          </div>
+          <a id="downloadLink" class="btn-download" href="#" download>
+            Salvar arquivo
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Nenhum segredo ou endereço de servidor é armazenado neste repositório.
+        Suas credenciais ficam salvas apenas no <code>localStorage</code> deste dispositivo.
+      </p>
+    </footer>
+  </div>
+
+  <!-- Configuration Modal -->
+  <div id="configModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
+      <div class="modal-header">
+        <h2 id="configModalTitle">Configurar conexão</h2>
+        <button id="closeConfigBtn" type="button" class="btn-ghost" aria-label="Fechar">✕</button>
+      </div>
+
+      <p class="muted small">
+        As configurações ficam salvas somente no navegador deste dispositivo (<code>localStorage</code>)
+        e nunca são enviadas para terceiros.
+      </p>
+
+      <div class="modal-section">
+        <label for="configCodeInput" class="label">Atalho: colar código de configuração</label>
+        <p class="muted small">
+          Cole a saída de <code>terraform output -raw client_config_b64</code>.
+        </p>
+        <div class="inline-action">
+          <textarea
+            id="configCodeInput"
+            rows="2"
+            placeholder="eyJhcGlVcmwiOi..."
+            spellcheck="false"
+          ></textarea>
+          <button id="applyCodeBtn" type="button" class="btn-secondary">Aplicar código</button>
+        </div>
+      </div>
+
+      <div class="divider"><span>ou preencha manualmente</span></div>
+
+      <form id="configForm" novalidate>
+        <div class="field">
+          <label for="apiUrlInput" class="label">API URL</label>
+          <input
+            id="apiUrlInput"
+            type="url"
+            placeholder="https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="field">
+          <label for="regionInput" class="label">Região AWS</label>
+          <input id="regionInput" type="text" placeholder="us-east-1" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="accessKeyInput" class="label">Access Key ID</label>
+          <input id="accessKeyInput" type="text" placeholder="AKIA..." autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="secretKeyInput" class="label">Secret Access Key</label>
+          <input id="secretKeyInput" type="password" placeholder="••••••••" autocomplete="off" />
+        </div>
+
+        <p id="configFeedback" class="config-feedback" hidden></p>
+
+        <div class="modal-actions">
+          <button id="useLocalBtn" type="button" class="btn-secondary">Usar local (:8080)</button>
+          <button id="clearConfigBtn" type="button" class="btn-danger-ghost">Limpar credenciais</button>
+          <button type="submit" class="btn-primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="sigv4.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

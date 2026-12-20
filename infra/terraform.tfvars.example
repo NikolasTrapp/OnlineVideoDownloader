@@ -1,0 +1,16 @@
+# Copie para infra/terraform.tfvars (ignorado pelo .gitignore) e preencha os valores.
+
+aws_region   = "us-east-1"
+project_name = "online-video-downloader"
+
+# IMPORTANTE: apenas esquema + domínio, SEM barra final e SEM /nome-do-repo!
+# Exemplo: se seu site fica em https://seu-usuario.github.io/OnlineVideoDownloader/
+allowed_origins = [
+  "https://seu-usuario.github.io",
+]
+
+# E-mail para alerta automático se o gasto mensal passar de US$ 1,00 (deixe "" para pular)
+alert_email = "voce@exemplo.com"
+
+# Arquitetura da Lambda ("arm64" é mais barata e rápida)
+architecture = "arm64"

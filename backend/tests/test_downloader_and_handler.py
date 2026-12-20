@@ -1,0 +1,299 @@
+"""Unit tests for backend downloader validation and Lambda handler flows."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+# Stub boto3/botocore if absent in the local test environment.
+if "botocore" not in sys.modules:
+    botocore_mod = types.ModuleType("botocore")
+    botocore_exc = types.ModuleType("botocore.exceptions")
+
+    class ClientError(Exception):
+        def __init__(self, error_response, operation_name):
+            super().__init__(str(error_response))
+            self.response = error_response
+            self.operation_name = operation_name
+
+    botocore_exc.ClientError = ClientError
+    botocore_mod.exceptions = botocore_exc
+    sys.modules["botocore"] = botocore_mod
+    sys.modules["botocore.exceptions"] = botocore_exc
+
+if "boto3" not in sys.modules:
+    boto3_mod = types.ModuleType("boto3")
+    boto3_mod.client = lambda *args, **kwargs: None
+    sys.modules["boto3"] = boto3_mod
+
+import downloader  # noqa: E402
+import handler  # noqa: E402
+from botocore.exceptions import ClientError  # noqa: E402
+
+
+class FakeBody:
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def read(self) -> bytes:
+        return self._data
+
+
+class FakeS3:
+    def __init__(self) -> None:
+        self.objects: dict[tuple[str, str], bytes] = {}
+        self.uploaded_files: list[tuple[str, str, str, dict]] = []
+
+    def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs) -> None:
+        self.objects[(Bucket, Key)] = Body
+
+    def get_object(self, Bucket: str, Key: str) -> dict:
+        if (Bucket, Key) not in self.objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+        return {"Body": FakeBody(self.objects[(Bucket, Key)])}
+
+    def download_file(self, Bucket: str, Key: str, Filename: str) -> None:
+        if (Bucket, Key) not in self.objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+        Path(Filename).write_bytes(self.objects[(Bucket, Key)])
+
+    def upload_file(self, Filename: str, Bucket: str, Key: str, ExtraArgs=None) -> None:
+        self.uploaded_files.append((Filename, Bucket, Key, ExtraArgs or {}))
+        self.objects[(Bucket, Key)] = Path(Filename).read_bytes()
+
+    def generate_presigned_url(self, ClientMethod: str, Params: dict, ExpiresIn: int) -> str:
+        return f"https://example-presigned.local/{Params['Bucket']}/{Params['Key']}?ttl={ExpiresIn}"
+
+
+class FakeLambdaClient:
+    def __init__(self) -> None:
+        self.invocations: list[dict] = []
+
+    def invoke(self, **kwargs) -> dict:
+        self.invocations.append(kwargs)
+        return {"StatusCode": 202}
+
+
+class FakeContext:
+    function_name = "test-video-downloader"
+
+
+class TestValidation(unittest.TestCase):
+    def test_valid_urls_accepted(self) -> None:
+        valid = [
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://youtube.com/shorts/abc123",
+            "https://m.youtube.com/watch?v=abc123",
+            "https://music.youtube.com/watch?v=abc123",
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://www.instagram.com/reel/Cxyz123/",
+            "https://instagram.com/p/Cxyz123/",
+            "https://m.instagram.com/reels/Cxyz123/",
+        ]
+        for url in valid:
+            self.assertEqual(downloader.validate_url(url), url)
+
+    def test_invalid_and_ssrf_urls_rejected(self) -> None:
+        invalid = [
+            "",
+            "   ",
+            "ftp://youtube.com/watch?v=abc",
+            "file:///etc/passwd",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://localhost:8080/jobs",
+            "https://evil-youtube.com/watch?v=abc",
+            "https://youtube.com.evil.com/watch?v=abc",
+            "https://user:pass@www.youtube.com/watch?v=abc",
+            "https://www.youtube.com/",
+            "https://www.youtube.com/watch?v=abc def",
+        ]
+        for url in invalid:
+            with self.assertRaises(downloader.ValidationError, msg=f"Should reject: {url}"):
+                downloader.validate_url(url)
+
+    def test_format_and_quality_validation(self) -> None:
+        self.assertEqual(downloader.validate_format("MP4"), "mp4")
+        self.assertEqual(downloader.validate_format("mp3"), "mp3")
+        with self.assertRaises(downloader.ValidationError):
+            downloader.validate_format("avi")
+
+        self.assertEqual(downloader.validate_quality(None), "best")
+        self.assertEqual(downloader.validate_quality("720"), "720")
+        with self.assertRaises(downloader.ValidationError):
+            downloader.validate_quality("4k")
+
+    def test_job_id_validation_blocks_path_traversal(self) -> None:
+        good = "550e8400-e29b-41d4-a716-446655440000"
+        self.assertEqual(downloader.validate_job_id(good), good)
+        for bad in ["../etc/passwd", "not-a-uuid", "550e8400-e29b-11d4-a716-446655440000"]:
+            with self.assertRaises(downloader.ValidationError):
+                downloader.validate_job_id(bad)
+
+    def test_sanitize_filename_handles_accents_emojis_and_specials(self) -> None:
+        ascii_name, utf8_name = downloader.sanitize_filename(
+            'Música Incrível: "Ao Vivo" / 2026 🎵', "mp3"
+        )
+        self.assertTrue(ascii_name.endswith(".mp3"))
+        self.assertNotIn("/", ascii_name)
+        self.assertNotIn('"', ascii_name)
+        self.assertIn("Musica Incrivel", ascii_name)
+        self.assertTrue(utf8_name.endswith(".mp3"))
+        header = downloader.build_content_disposition(ascii_name, utf8_name)
+        self.assertIn("attachment; filename=", header)
+        self.assertIn("filename*=UTF-8''", header)
+
+    def test_classify_error_message_bot_block(self) -> None:
+        msg = downloader.classify_error_message(
+            RuntimeError("Sign in to confirm you're not a bot")
+        )
+        self.assertIn("config/cookies.txt", msg)
+
+
+class TestHandler(unittest.TestCase):
+    def setUp(self) -> None:
+        self.s3 = FakeS3()
+        self.lam = FakeLambdaClient()
+        self.env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "BUCKET_NAME": "test-bucket",
+                "MAX_FILESIZE_MB": "50",
+                "PRESIGNED_TTL_SEC": "600",
+            },
+        )
+        self.env_patch.start()
+        handler._s3_client = self.s3
+        handler._lambda_client = self.lam
+
+    def tearDown(self) -> None:
+        self.env_patch.stop()
+        handler._s3_client = None
+        handler._lambda_client = None
+
+    def _http_event(self, method: str, path: str, body: dict | None = None) -> dict:
+        event: dict = {
+            "rawPath": path,
+            "requestContext": {"http": {"method": method}},
+        }
+        if body is not None:
+            event["body"] = json.dumps(body)
+        return event
+
+    def test_create_job_and_poll_flow(self) -> None:
+        # 1. POST /jobs
+        resp = handler.lambda_handler(
+            self._http_event(
+                "POST",
+                "/jobs",
+                {
+                    "url": "https://youtu.be/dQw4w9WgXcQ",
+                    "format": "mp4",
+                    "quality": "720",
+                },
+            ),
+            FakeContext(),
+        )
+        self.assertEqual(resp["statusCode"], 202)
+        data = json.loads(resp["body"])
+        job_id = data["jobId"]
+        self.assertEqual(data["status"], "queued")
+        self.assertEqual(len(self.lam.invocations), 1)
+        self.assertEqual(self.lam.invocations[0]["InvocationType"], "Event")
+
+        # 2. GET /jobs/{id} while queued
+        poll1 = handler.lambda_handler(self._http_event("GET", f"/jobs/{job_id}"), FakeContext())
+        self.assertEqual(poll1["statusCode"], 200)
+        self.assertEqual(json.loads(poll1["body"])["status"], "queued")
+
+        # 3. Worker finishes successfully
+        worker_payload = json.loads(self.lam.invocations[0]["Payload"].decode("utf-8"))
+
+        def fake_download_media(**kwargs):
+            work_dir = Path(kwargs["work_dir"])
+            out_file = work_dir / "output.mp4"
+            out_file.write_bytes(b"fake-video-bytes")
+            return {
+                "filepath": str(out_file),
+                "filename": "Sample Video.mp4",
+                "utf8_filename": "Sample Vídeo.mp4",
+                "title": "Sample Vídeo",
+                "duration": 120,
+                "filesize": 16,
+                "format": "mp4",
+                "content_type": "video/mp4",
+            }
+
+        with mock.patch.object(handler, "download_media", side_effect=fake_download_media):
+            worker_res = handler.lambda_handler(worker_payload, FakeContext())
+
+        self.assertTrue(worker_res["ok"])
+        self.assertFalse((Path("/tmp") / job_id).exists())
+        self.assertEqual(len(self.s3.uploaded_files), 1)
+
+        # 4. GET /jobs/{id} returns presigned URL
+        poll2 = handler.lambda_handler(self._http_event("GET", f"/jobs/{job_id}"), FakeContext())
+        self.assertEqual(poll2["statusCode"], 200)
+        done_body = json.loads(poll2["body"])
+        self.assertEqual(done_body["status"], "done")
+        self.assertIn("downloadUrl", done_body)
+        self.assertIn("ttl=600", done_body["downloadUrl"])
+
+    def test_worker_handles_bot_error_and_cleans_tmp(self) -> None:
+        job_id = "550e8400-e29b-41d4-a716-446655440000"
+        worker_payload = {
+            "_worker": True,
+            "job_id": job_id,
+            "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "format": "mp3",
+            "quality": "best",
+        }
+        with mock.patch.object(
+            handler,
+            "download_media",
+            side_effect=RuntimeError("Sign in to confirm you're not a bot"),
+        ):
+            res = handler.lambda_handler(worker_payload, FakeContext())
+
+        self.assertFalse(res["ok"])
+        self.assertFalse((Path("/tmp") / job_id).exists())
+        poll = handler.lambda_handler(self._http_event("GET", f"/jobs/{job_id}"), FakeContext())
+        body = json.loads(poll["body"])
+        self.assertEqual(body["status"], "error")
+        self.assertIn("cookies.txt", body["error"])
+
+    def test_invalid_inputs_and_not_found(self) -> None:
+        bad_url = handler.lambda_handler(
+            self._http_event("POST", "/jobs", {"url": "http://127.0.0.1/secret"}),
+            FakeContext(),
+        )
+        self.assertEqual(bad_url["statusCode"], 400)
+
+        bad_id = handler.lambda_handler(
+            self._http_event("GET", "/jobs/../../etc/passwd"), FakeContext()
+        )
+        self.assertEqual(bad_id["statusCode"], 400)
+
+        missing = handler.lambda_handler(
+            self._http_event("GET", "/jobs/550e8400-e29b-41d4-a716-446655440000"),
+            FakeContext(),
+        )
+        self.assertEqual(missing["statusCode"], 404)
+
+        unknown = handler.lambda_handler(
+            self._http_event("DELETE", "/jobs"), FakeContext()
+        )
+        self.assertEqual(unknown["statusCode"], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
