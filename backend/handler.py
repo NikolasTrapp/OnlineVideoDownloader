@@ -19,7 +19,7 @@ from botocore.exceptions import ClientError
 from downloader import (
     ValidationError,
     build_content_disposition,
-    classify_error_message,
+    classify_error,
     download_media,
     validate_format,
     validate_job_id,
@@ -134,6 +134,18 @@ def _parse_body(event: dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
+def _error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"errorCode": code, "error": message}
+    if params:
+        body["errorParams"] = params
+    return _json_response(status_code, body)
+
+
 def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
     cfg = _config()
     bucket = cfg["bucket"]
@@ -204,16 +216,17 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "jobId": job_id}
     except Exception as exc:
         logger.exception("Job %s failed", job_id)
-        _write_job(
-            bucket,
-            job_id,
-            {
-                "status": "error",
-                "format": fmt,
-                "quality": quality,
-                "error": classify_error_message(exc),
-            },
-        )
+        error_code, error_msg = classify_error(exc)
+        err_record: dict[str, Any] = {
+            "status": "error",
+            "format": fmt,
+            "quality": quality,
+            "errorCode": error_code,
+            "error": error_msg,
+        }
+        if isinstance(exc, ValidationError) and exc.params:
+            err_record["errorParams"] = exc.params
+        _write_job(bucket, job_id, err_record)
         return {"ok": False, "jobId": job_id}
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
@@ -232,9 +245,9 @@ def _handle_create_job(event: dict[str, Any], context: Any) -> dict[str, Any]:
             max_duration_sec=cfg["max_duration_sec"],
         )
     except json.JSONDecodeError:
-        return _json_response(400, {"error": "JSON inválido."})
+        return _error_response(400, "INVALID_JSON", "Invalid JSON.")
     except ValidationError as exc:
-        return _json_response(400, {"error": str(exc)})
+        return _error_response(400, exc.code, str(exc), exc.params)
 
     job_id = str(uuid.uuid4())
     now = int(time.time())
@@ -253,7 +266,7 @@ def _handle_create_job(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "AWS_LAMBDA_FUNCTION_NAME"
     )
     if not function_name:
-        return _json_response(500, {"error": "Configuração da função incompleta."})
+        return _error_response(500, "INTERNAL_CONFIG", "Function configuration is incomplete.")
 
     worker_payload = {
         "_worker": True,
@@ -277,18 +290,28 @@ def _handle_get_job(raw_job_id: str) -> dict[str, Any]:
     cfg = _config()
     try:
         job_id = validate_job_id(raw_job_id)
-    except ValidationError:
-        return _json_response(400, {"error": "ID de job inválido."})
+    except ValidationError as exc:
+        return _error_response(400, exc.code, str(exc))
 
     job = _read_job(cfg["bucket"], job_id)
     if job is None:
-        return _json_response(404, {"error": "Job não encontrado."})
+        return _error_response(404, "JOB_NOT_FOUND", "Job not found.")
 
     response: dict[str, Any] = {
         "jobId": job_id,
         "status": job.get("status", "unknown"),
     }
-    for field in ("format", "quality", "title", "filename", "duration", "filesize", "error"):
+    for field in (
+        "format",
+        "quality",
+        "title",
+        "filename",
+        "duration",
+        "filesize",
+        "error",
+        "errorCode",
+        "errorParams",
+    ):
         if field in job and job[field] is not None:
             response[field] = job[field]
 
@@ -327,4 +350,4 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         raw_job_id = path[len("/jobs/") :]
         return _handle_get_job(raw_job_id)
 
-    return _json_response(404, {"error": "Rota não encontrada."})
+    return _error_response(404, "NOT_FOUND", "Route not found.")

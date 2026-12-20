@@ -107,6 +107,7 @@
   let cachedShareFile = null;
   let progressTimerId = null;
   let toastTimerId = null;
+  let lastErrorState = null; // { payload?, key?, vars? }
   let uiState = "idle"; // idle | working | done | error
 
   // --- Minimal Fallback (used only if locale JSON cannot load, e.g. file://) ---
@@ -175,10 +176,36 @@
     if (uiState === "done" && currentDoneJob) {
       els.frameType.textContent = t("done.eyebrow");
       els.shareBtnText.textContent = getShareLabel(currentDoneJob);
+    } else if (uiState === "error" && lastErrorState) {
+      setError(resolveErrorMessage(lastErrorState));
     } else {
       updatePreview();
     }
     renderHistory();
+  }
+
+  function translateBackendError(payload, fallbackKey) {
+    if (payload && payload.errorCode) {
+      const key = `backendErrors.${payload.errorCode}`;
+      if (lookupKey(dict, key) !== undefined) {
+        return t(key, payload.errorParams);
+      }
+    }
+    if (payload && payload.error) {
+      return String(payload.error);
+    }
+    return t(fallbackKey || "errors.unexpected");
+  }
+
+  function resolveErrorMessage(errObj) {
+    if (!errObj) return "";
+    if (errObj.payload) {
+      return translateBackendError(errObj.payload, errObj.key);
+    }
+    if (errObj.key) {
+      return t(errObj.key, errObj.vars);
+    }
+    return String(errObj.message || t("errors.unexpected"));
   }
 
   async function loadLanguage(lang) {
@@ -187,7 +214,7 @@
     localStorage.setItem(LANG_KEY, safeLang);
 
     try {
-      const resp = await fetch(`locales/${safeLang}.json?v=5`);
+      const resp = await fetch(`locales/${safeLang}.json?v=6`);
       if (!resp.ok) throw new Error("locale load failed");
       dict = await resp.json();
     } catch {
@@ -522,6 +549,7 @@
     els.doneMetaChips.hidden = true;
     els.frameType.classList.remove("is-done");
     els.controlsRow.hidden = false;
+    lastErrorState = null;
     setError("");
     setShareHint("");
     syncFormatUI();
@@ -774,9 +802,14 @@
     els.doneMetaChips.hidden = parts.length === 0;
   }
 
-  function showError(msg) {
+  function showError(msgOrObj) {
     stopLiquidTimer();
     uiState = "error";
+    if (typeof msgOrObj === "string") {
+      lastErrorState = { message: msgOrObj };
+    } else {
+      lastErrorState = msgOrObj;
+    }
     els.folio.hidden = false;
     els.submitBtn.hidden = false;
     els.submitBtn.disabled = false;
@@ -785,7 +818,7 @@
       getSelectedFormat() === "mp4" ? t("cta.downloadVideo") : t("cta.extractMp3");
     els.shareBtn.hidden = true;
     els.downloadLink.hidden = true;
-    setError(msg);
+    setError(resolveErrorMessage(lastErrorState));
   }
 
   function showDone(job, cfg, sourceUrl, selectedFmt, chosenQuality) {
@@ -972,8 +1005,16 @@
       signal: options.signal,
     });
 
-    if (response.status === 403) throw new Error(t("errors.forbidden"));
-    if (response.status === 429) throw new Error(t("errors.throttled"));
+    if (response.status === 403) {
+      const err = new Error(t("errors.forbidden"));
+      err.i18nKey = "errors.forbidden";
+      throw err;
+    }
+    if (response.status === 429) {
+      const err = new Error(t("errors.throttled"));
+      err.i18nKey = "errors.throttled";
+      throw err;
+    }
 
     let payload = {};
     try {
@@ -983,7 +1024,10 @@
     }
 
     if (!response.ok) {
-      throw new Error(payload.error || t("errors.apiStatus", { status: response.status }));
+      const msg = translateBackendError(payload, "errors.apiStatus");
+      const err = new Error(msg);
+      err.payload = payload && payload.errorCode ? payload : { error: payload.error || t("errors.apiStatus", { status: response.status }) };
+      throw err;
     }
     return payload;
   }
@@ -1078,14 +1122,22 @@
           showDone(job, cfg, url, format, quality);
           return;
         } else if (job.status === "error") {
-          throw new Error(job.error || t("errors.jobFailed"));
+          const err = new Error(translateBackendError(job, "errors.jobFailed"));
+          err.payload = job;
+          throw err;
         }
       }
 
       throw new Error(t("errors.timeout"));
     } catch (err) {
       if (err && err.name === "AbortError") return;
-      showError(err && err.message ? err.message : t("errors.unexpected"));
+      if (err && err.payload) {
+        showError({ payload: err.payload, key: "errors.jobFailed" });
+      } else if (err && err.i18nKey) {
+        showError({ key: err.i18nKey });
+      } else {
+        showError(err && err.message ? err.message : t("errors.unexpected"));
+      }
     } finally {
       if (activePollAbort === controller) {
         stopLiquidTimer();

@@ -69,6 +69,16 @@ UNSAFE_FILENAME_RE = re.compile(r'[^a-zA-Z0-9._\- ]+')
 class ValidationError(ValueError):
     """Raised when user input fails validation."""
 
+    def __init__(
+        self,
+        message: str,
+        code: str = "VALIDATION_ERROR",
+        params: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.params = params or {}
+
 
 class DownloadError(RuntimeError):
     """Raised when media extraction or download fails."""
@@ -77,30 +87,37 @@ class DownloadError(RuntimeError):
 def validate_url(raw_url: Any) -> str:
     """Validate URL strictly against SSRF risks and platform allowlist."""
     if not isinstance(raw_url, str):
-        raise ValidationError("URL inválida.")
+        raise ValidationError("Invalid URL.", code="INVALID_URL")
 
     url = raw_url.strip()
     if not url:
-        raise ValidationError("Informe uma URL.")
+        raise ValidationError("Please provide a URL.", code="EMPTY_URL")
     if len(url) > MAX_URL_LENGTH:
-        raise ValidationError("URL muito longa.")
+        raise ValidationError("URL is too long.", code="URL_TOO_LONG")
     if any(ch.isspace() for ch in url):
-        raise ValidationError("URL não pode conter espaços.")
+        raise ValidationError("URL cannot contain spaces.", code="URL_HAS_SPACES")
 
     parsed = urlparse(url)
     if parsed.scheme.lower() not in {"http", "https"}:
-        raise ValidationError("Apenas URLs http/https são permitidas.")
+        raise ValidationError("Only http/https URLs are allowed.", code="INVALID_SCHEME")
     if parsed.username or parsed.password:
-        raise ValidationError("URLs com credenciais embutidas não são permitidas.")
+        raise ValidationError(
+            "URLs with embedded credentials are not allowed.",
+            code="URL_CREDENTIALS_FORBIDDEN",
+        )
 
     hostname = (parsed.hostname or "").lower().rstrip(".")
     if hostname not in ALLOWED_HOSTNAMES:
         raise ValidationError(
-            "Plataforma não suportada. Use YouTube, Instagram, TikTok, X, Reddit, Vimeo ou SoundCloud."
+            "Unsupported platform. Use YouTube, Instagram, TikTok, X, Reddit, Vimeo, or SoundCloud.",
+            code="UNSUPPORTED_PLATFORM",
         )
 
     if not parsed.path or parsed.path == "/":
-        raise ValidationError("Informe o link direto de um vídeo, short, reel ou faixa.")
+        raise ValidationError(
+            "Provide the direct link to a video, short, reel, or track.",
+            code="MISSING_MEDIA_PATH",
+        )
 
     return url
 
@@ -110,14 +127,14 @@ def parse_timestamp(raw: Any) -> float | None:
     if raw is None:
         return None
     if isinstance(raw, bool):
-        raise ValidationError("Tempo de recorte inválido.")
+        raise ValidationError("Invalid trim timestamp.", code="INVALID_TRIM_FORMAT")
     if isinstance(raw, (int, float)):
         val = float(raw)
         if not (0 <= val <= MAX_TIMESTAMP_SEC):
-            raise ValidationError("Tempo de recorte fora do limite permitido.")
+            raise ValidationError("Trim timestamp out of range.", code="INVALID_TRIM_FORMAT")
         return val
     if not isinstance(raw, str):
-        raise ValidationError("Tempo de recorte inválido.")
+        raise ValidationError("Invalid trim timestamp.", code="INVALID_TRIM_FORMAT")
 
     text = raw.strip()
     if not text:
@@ -127,14 +144,17 @@ def parse_timestamp(raw: Any) -> float | None:
     if re.fullmatch(r"\d+(?:\.\d+)?", text):
         val = float(text)
         if val > MAX_TIMESTAMP_SEC:
-            raise ValidationError("Tempo de recorte fora do limite permitido.")
+            raise ValidationError("Trim timestamp out of range.", code="INVALID_TRIM_FORMAT")
         return val
 
     # MM:SS or HH:MM:SS
     parts = text.split(":")
     if len(parts) == 2:
         if not (re.fullmatch(r"\d{1,3}", parts[0]) and re.fullmatch(r"[0-5]\d", parts[1])):
-            raise ValidationError("Use o formato MM:SS ou HH:MM:SS (ex: 01:15).")
+            raise ValidationError(
+                "Use MM:SS or HH:MM:SS format (e.g. 01:15).",
+                code="INVALID_TRIM_FORMAT",
+            )
         val = float(int(parts[0]) * 60 + int(parts[1]))
     elif len(parts) == 3:
         if not (
@@ -142,13 +162,19 @@ def parse_timestamp(raw: Any) -> float | None:
             and re.fullmatch(r"[0-5]\d", parts[1])
             and re.fullmatch(r"[0-5]\d", parts[2])
         ):
-            raise ValidationError("Use o formato MM:SS ou HH:MM:SS (ex: 01:02:30).")
+            raise ValidationError(
+                "Use MM:SS or HH:MM:SS format (e.g. 01:02:30).",
+                code="INVALID_TRIM_FORMAT",
+            )
         val = float(int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2]))
     else:
-        raise ValidationError("Use o formato MM:SS ou HH:MM:SS (ex: 01:15).")
+        raise ValidationError(
+            "Use MM:SS or HH:MM:SS format (e.g. 01:15).",
+            code="INVALID_TRIM_FORMAT",
+        )
 
     if val > MAX_TIMESTAMP_SEC:
-        raise ValidationError("Tempo de recorte fora do limite permitido.")
+        raise ValidationError("Trim timestamp out of range.", code="INVALID_TRIM_FORMAT")
     return val
 
 
@@ -163,11 +189,16 @@ def validate_trim_range(
 
     if start_sec is not None and end_sec is not None:
         if end_sec <= start_sec:
-            raise ValidationError("O tempo final deve ser maior que o tempo inicial.")
+            raise ValidationError(
+                "End time must be greater than start time.",
+                code="INVALID_TRIM_RANGE",
+            )
         if (end_sec - start_sec) > max_duration_sec:
             mins = max_duration_sec // 60
             raise ValidationError(
-                f"O trecho selecionado excede a duração máxima ({mins} min)."
+                f"Selected clip exceeds max duration ({mins} min).",
+                code="TRIM_EXCEEDS_MAX_DURATION",
+                params={"minutes": mins},
             )
 
     return start_sec, end_sec
@@ -175,10 +206,10 @@ def validate_trim_range(
 
 def validate_format(raw_fmt: Any) -> str:
     if not isinstance(raw_fmt, str):
-        raise ValidationError("Formato inválido.")
+        raise ValidationError("Invalid format.", code="INVALID_FORMAT")
     fmt = raw_fmt.strip().lower()
     if fmt not in ALLOWED_FORMATS:
-        raise ValidationError("Formato deve ser 'mp4' ou 'mp3'.")
+        raise ValidationError("Format must be 'mp4' or 'mp3'.", code="INVALID_FORMAT")
     return fmt
 
 
@@ -186,19 +217,22 @@ def validate_quality(raw_quality: Any) -> str:
     if raw_quality is None or raw_quality == "":
         return "best"
     if not isinstance(raw_quality, str):
-        raise ValidationError("Qualidade inválida.")
+        raise ValidationError("Invalid quality.", code="INVALID_QUALITY")
     quality = raw_quality.strip().lower()
     if quality not in ALLOWED_QUALITIES:
-        raise ValidationError("Qualidade deve ser 'best', '1080', '720' ou '480'.")
+        raise ValidationError(
+            "Quality must be 'best', '1080', '720', or '480'.",
+            code="INVALID_QUALITY",
+        )
     return quality
 
 
 def validate_job_id(raw_job_id: Any) -> str:
     if not isinstance(raw_job_id, str):
-        raise ValidationError("ID de job inválido.")
+        raise ValidationError("Invalid job ID.", code="INVALID_JOB_ID")
     job_id = raw_job_id.strip().lower()
     if not UUID4_RE.fullmatch(job_id):
-        raise ValidationError("ID de job inválido.")
+        raise ValidationError("Invalid job ID.", code="INVALID_JOB_ID")
     return job_id
 
 
@@ -231,10 +265,13 @@ def build_content_disposition(ascii_name: str, utf8_name: str) -> str:
     return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_utf8}'
 
 
-def classify_error_message(exc: Exception) -> str:
-    """Convert raw yt-dlp/network errors into concise, user-friendly Portuguese messages."""
+def classify_error(exc: Exception) -> tuple[str, str]:
+    """Return (error_code, fallback_message) for raw yt-dlp/network errors."""
     msg = str(exc)
     lower = msg.lower()
+
+    if isinstance(exc, ValidationError):
+        return exc.code, msg
 
     if (
         "sign in to confirm" in lower
@@ -245,29 +282,37 @@ def classify_error_message(exc: Exception) -> str:
         or "checkpoint" in lower
     ):
         return (
-            "A plataforma bloqueou o IP do servidor ou exigiu login. "
-            "Envie ou atualize um arquivo config/cookies.txt (de conta descartável) no bucket S3."
+            "BOT_OR_LOGIN_REQUIRED",
+            "The platform blocked the server IP or required login. Upload or refresh config/cookies.txt in S3.",
         )
     if "requested format is not available" in lower:
         return (
-            "Não foi possível extrair os formatos deste vídeo "
-            "(tente outra qualidade ou atualize os cookies)."
+            "FORMAT_UNAVAILABLE",
+            "Could not extract formats for this video (try another quality or refresh cookies).",
         )
     if "private video" in lower or "this video is private" in lower:
-        return "Este conteúdo é privado ou indisponível."
+        return ("PRIVATE_MEDIA", "This content is private or unavailable.")
     if (
         "video unavailable" in lower
         or "this video is not available" in lower
         or "content isn't available" in lower
     ):
-        return "Vídeo indisponível ou removido."
+        return ("MEDIA_UNAVAILABLE", "Media is unavailable or removed.")
     if "larger than max-filesize" in lower or "file is larger than" in lower:
-        return "O arquivo excede o limite máximo permitido."
-    if "live" in lower and ("not supported" in lower or "duração" in lower):
-        return "Transmissões ao vivo não são suportadas."
-    if "duração" in lower:
-        return msg
-    return "Não foi possível baixar este link. Verifique se é público e válido."
+        return ("FILE_TOO_LARGE", "The file exceeds the maximum allowed size.")
+    if "live" in lower and ("not supported" in lower or "duração" in lower or "duration" in lower):
+        return ("LIVE_NOT_SUPPORTED", "Livestreams are not supported.")
+    if "duração" in lower or "exceeds max duration" in lower or "max duration" in lower:
+        return ("DURATION_EXCEEDS_MAX", msg)
+    return (
+        "DOWNLOAD_FAILED",
+        "Could not download this link. Verify it is public and valid.",
+    )
+
+
+def classify_error_message(exc: Exception) -> str:
+    """Backward-compatible helper returning only the human-readable fallback message."""
+    return classify_error(exc)[1]
 
 
 def _build_mp4_format_selector(quality: str) -> str:

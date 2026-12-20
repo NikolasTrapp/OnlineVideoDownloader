@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from downloader import (
     ValidationError,
     build_content_disposition,
-    classify_error_message,
+    classify_error,
     download_media,
     validate_format,
     validate_job_id,
@@ -97,15 +97,17 @@ def _run_job(
             },
         )
     except Exception as exc:
-        _set_job(
-            job_id,
-            {
-                "status": "error",
-                "format": fmt,
-                "quality": quality,
-                "error": classify_error_message(exc),
-            },
-        )
+        error_code, error_msg = classify_error(exc)
+        err_record: dict[str, Any] = {
+            "status": "error",
+            "format": fmt,
+            "quality": quality,
+            "errorCode": error_code,
+            "error": error_msg,
+        }
+        if isinstance(exc, ValidationError) and exc.params:
+            err_record["errorParams"] = exc.params
+        _set_job(job_id, err_record)
         shutil.rmtree(work_dir, ignore_errors=True)
 
 
@@ -131,6 +133,18 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _send_error_json(
+        self,
+        code: int,
+        error_code: str,
+        message: str,
+        params: dict[str, Any] | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {"errorCode": error_code, "error": message}
+        if params:
+            payload["errorParams"] = params
+        self._send_json(code, payload)
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
         self._add_cors_headers()
@@ -139,12 +153,12 @@ class LocalHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         if parsed.path != "/jobs":
-            self._send_json(404, {"error": "Rota não encontrada."})
+            self._send_error_json(404, "NOT_FOUND", "Route not found.")
             return
 
         length = int(self.headers.get("Content-Length", "0"))
         if length > 64 * 1024:
-            self._send_json(413, {"error": "Payload muito grande."})
+            self._send_error_json(413, "PAYLOAD_TOO_LARGE", "Payload too large.")
             return
 
         try:
@@ -158,10 +172,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 max_duration_sec=MAX_DURATION_SEC,
             )
         except json.JSONDecodeError:
-            self._send_json(400, {"error": "JSON inválido."})
+            self._send_error_json(400, "INVALID_JSON", "Invalid JSON.")
             return
         except ValidationError as exc:
-            self._send_json(400, {"error": str(exc)})
+            self._send_error_json(400, exc.code, str(exc), exc.params)
             return
 
         job_id = str(uuid.uuid4())
@@ -182,13 +196,13 @@ class LocalHandler(BaseHTTPRequestHandler):
             raw_job_id = path[len("/jobs/") :]
             try:
                 job_id = validate_job_id(raw_job_id)
-            except ValidationError:
-                self._send_json(400, {"error": "ID de job inválido."})
+            except ValidationError as exc:
+                self._send_error_json(400, exc.code, str(exc))
                 return
 
             job = _get_job(job_id)
             if not job:
-                self._send_json(404, {"error": "Job não encontrado."})
+                self._send_error_json(404, "JOB_NOT_FOUND", "Job not found.")
                 return
 
             resp: dict[str, Any] = {
@@ -203,6 +217,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                 "duration",
                 "filesize",
                 "error",
+                "errorCode",
+                "errorParams",
             ):
                 if field in job and job[field] is not None:
                     resp[field] = job[field]

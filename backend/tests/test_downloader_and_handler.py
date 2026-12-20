@@ -185,14 +185,15 @@ class TestValidation(unittest.TestCase):
         self.assertIn("config/cookies.txt", msg)
 
     def test_classify_error_message_format_unavailable(self) -> None:
-        msg = downloader.classify_error_message(
+        code, msg = downloader.classify_error(
             RuntimeError(
                 "[youtube] iqG4sYh-Lcc: Requested format is not available. "
                 "Use --list-formats for a list of available formats"
             )
         )
-        self.assertIn("formatos", msg)
-        self.assertNotIn("removido", msg)
+        self.assertEqual(code, "FORMAT_UNAVAILABLE")
+        self.assertIn("formats", msg.lower())
+        self.assertNotIn("removed", msg.lower())
 
     def test_mp4_format_selector_prioritizes_h264_aac(self) -> None:
         best_sel = downloader._build_mp4_format_selector("best")
@@ -351,6 +352,7 @@ class TestHandler(unittest.TestCase):
         poll = handler.lambda_handler(self._http_event("GET", f"/jobs/{job_id}"), FakeContext())
         body = json.loads(poll["body"])
         self.assertEqual(body["status"], "error")
+        self.assertEqual(body["errorCode"], "BOT_OR_LOGIN_REQUIRED")
         self.assertIn("cookies.txt", body["error"])
 
     def test_invalid_inputs_and_not_found(self) -> None:
@@ -359,22 +361,26 @@ class TestHandler(unittest.TestCase):
             FakeContext(),
         )
         self.assertEqual(bad_url["statusCode"], 400)
+        self.assertEqual(json.loads(bad_url["body"])["errorCode"], "UNSUPPORTED_PLATFORM")
 
         bad_id = handler.lambda_handler(
             self._http_event("GET", "/jobs/../../etc/passwd"), FakeContext()
         )
         self.assertEqual(bad_id["statusCode"], 400)
+        self.assertEqual(json.loads(bad_id["body"])["errorCode"], "INVALID_JOB_ID")
 
         missing = handler.lambda_handler(
             self._http_event("GET", "/jobs/550e8400-e29b-41d4-a716-446655440000"),
             FakeContext(),
         )
         self.assertEqual(missing["statusCode"], 404)
+        self.assertEqual(json.loads(missing["body"])["errorCode"], "JOB_NOT_FOUND")
 
         unknown = handler.lambda_handler(
             self._http_event("DELETE", "/jobs"), FakeContext()
         )
         self.assertEqual(unknown["statusCode"], 404)
+        self.assertEqual(json.loads(unknown["body"])["errorCode"], "NOT_FOUND")
 
     def test_get_s3_client_uses_regional_endpoint(self) -> None:
         handler._s3_client = None
