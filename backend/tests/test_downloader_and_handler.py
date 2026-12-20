@@ -18,7 +18,12 @@ if str(BACKEND_DIR) not in sys.path:
 # Stub boto3/botocore if absent in the local test environment.
 if "botocore" not in sys.modules:
     botocore_mod = types.ModuleType("botocore")
+    botocore_cfg = types.ModuleType("botocore.config")
     botocore_exc = types.ModuleType("botocore.exceptions")
+
+    class Config:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
 
     class ClientError(Exception):
         def __init__(self, error_response, operation_name):
@@ -26,10 +31,22 @@ if "botocore" not in sys.modules:
             self.response = error_response
             self.operation_name = operation_name
 
+    botocore_cfg.Config = Config
     botocore_exc.ClientError = ClientError
+    botocore_mod.config = botocore_cfg
     botocore_mod.exceptions = botocore_exc
     sys.modules["botocore"] = botocore_mod
+    sys.modules["botocore.config"] = botocore_cfg
     sys.modules["botocore.exceptions"] = botocore_exc
+elif "botocore.config" not in sys.modules:
+    botocore_cfg = types.ModuleType("botocore.config")
+
+    class Config:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    botocore_cfg.Config = Config
+    sys.modules["botocore.config"] = botocore_cfg
 
 if "boto3" not in sys.modules:
     boto3_mod = types.ModuleType("boto3")
@@ -320,6 +337,27 @@ class TestHandler(unittest.TestCase):
             self._http_event("DELETE", "/jobs"), FakeContext()
         )
         self.assertEqual(unknown["statusCode"], 404)
+
+    def test_get_s3_client_uses_regional_endpoint(self) -> None:
+        handler._s3_client = None
+        captured: dict = {}
+
+        def fake_client(service: str, **kwargs):
+            captured["service"] = service
+            captured["kwargs"] = kwargs
+            return object()
+
+        with mock.patch.dict(os.environ, {"AWS_REGION": "sa-east-1"}, clear=False):
+            with mock.patch.object(handler.boto3, "client", side_effect=fake_client):
+                handler.get_s3_client()
+
+        self.assertEqual(captured["service"], "s3")
+        self.assertEqual(captured["kwargs"]["region_name"], "sa-east-1")
+        self.assertEqual(
+            captured["kwargs"]["endpoint_url"],
+            "https://s3.sa-east-1.amazonaws.com",
+        )
+        self.assertIn("config", captured["kwargs"])
 
 
 if __name__ == "__main__":

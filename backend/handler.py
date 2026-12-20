@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from downloader import (
@@ -36,7 +37,19 @@ _lambda_client: Any = None
 def get_s3_client() -> Any:
     global _s3_client
     if _s3_client is None:
-        _s3_client = boto3.client("s3")
+        region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
+        kwargs: dict[str, Any] = {
+            "config": Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "virtual"},
+            )
+        }
+        if region:
+            # Force regional endpoint so presigned URLs outside us-east-1 don't hit
+            # a 307 redirect from s3.amazonaws.com (which strips CORS headers).
+            kwargs["region_name"] = region
+            kwargs["endpoint_url"] = f"https://s3.{region}.amazonaws.com"
+        _s3_client = boto3.client("s3", **kwargs)
     return _s3_client
 
 
