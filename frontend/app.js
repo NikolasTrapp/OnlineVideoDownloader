@@ -263,34 +263,68 @@
     els.errorMessage.textContent = message;
   }
 
-  function showDone(job) {
+  function validateDownloadUrl(rawUrl, cfg) {
+    let parsed;
+    try {
+      parsed = new URL(String(rawUrl || ""));
+    } catch {
+      throw new Error("Link de download inválido retornado pelo servidor.");
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    if (isLocalMode(cfg)) {
+      if (
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        (hostname === "localhost" || hostname === "127.0.0.1")
+      ) {
+        return parsed.toString();
+      }
+      throw new Error("Link de download inválido no modo local.");
+    }
+
+    if (parsed.protocol === "https:" && hostname.endsWith(".amazonaws.com")) {
+      return parsed.toString();
+    }
+    throw new Error("Link de download não confiável bloqueado por segurança.");
+  }
+
+  function showDone(job, cfg) {
+    let safeDownloadUrl;
+    try {
+      safeDownloadUrl = validateDownloadUrl(job.downloadUrl, cfg || loadConfig());
+    } catch (err) {
+      showError(err.message);
+      return;
+    }
+    const safeJob = { ...job, downloadUrl: safeDownloadUrl };
+
     els.resultArea.hidden = false;
     els.progressState.hidden = true;
     els.errorState.hidden = true;
     els.doneState.hidden = false;
 
     cancelActivePreload();
-    currentDoneJob = job;
+    currentDoneJob = safeJob;
     cachedShareFile = null;
     setShareHint("");
 
-    els.doneTitle.textContent = job.title || job.filename || "Arquivo pronto";
+    els.doneTitle.textContent = safeJob.title || safeJob.filename || "Arquivo pronto";
     const metaParts = [];
-    if (job.format) metaParts.push(job.format.toUpperCase());
-    const sizeStr = formatBytes(job.filesize);
+    if (safeJob.format) metaParts.push(safeJob.format.toUpperCase());
+    const sizeStr = formatBytes(safeJob.filesize);
     if (sizeStr) metaParts.push(sizeStr);
-    const durStr = formatDuration(job.duration);
+    const durStr = formatDuration(safeJob.duration);
     if (durStr) metaParts.push(durStr);
     els.doneMeta.textContent = metaParts.join(" · ");
 
-    els.downloadLink.href = job.downloadUrl;
-    els.downloadLink.setAttribute("download", job.filename || "download");
+    els.downloadLink.href = safeJob.downloadUrl;
+    els.downloadLink.setAttribute("download", safeJob.filename || "download");
 
     const tooLargeForShare =
-      typeof job.filesize === "number" && job.filesize > MAX_SHARE_FILE_BYTES;
+      typeof safeJob.filesize === "number" && safeJob.filesize > MAX_SHARE_FILE_BYTES;
     const canPreloadIOS =
       isIOS() &&
-      !(typeof job.filesize === "number" && job.filesize > MAX_PRELOAD_SHARE_BYTES);
+      !(typeof safeJob.filesize === "number" && safeJob.filesize > MAX_PRELOAD_SHARE_BYTES);
 
     if (supportsFileShare() && !tooLargeForShare) {
       els.shareBtn.hidden = false;
@@ -299,20 +333,20 @@
         activePreloadAbort = controller;
         els.shareBtn.disabled = true;
         els.shareBtn.textContent =
-          job.format === "mp3"
+          safeJob.format === "mp3"
             ? "Preparando áudio…"
             : "Preparando para Fototeca…";
 
-        fetchShareFile(job, controller.signal)
+        fetchShareFile(safeJob, controller.signal)
           .then((file) => {
-            if (currentDoneJob !== job || controller.signal.aborted) return;
+            if (currentDoneJob !== safeJob || controller.signal.aborted) return;
             cachedShareFile = file;
-            els.shareBtn.textContent = getShareLabel(job);
+            els.shareBtn.textContent = getShareLabel(safeJob);
             els.shareBtn.disabled = false;
           })
           .catch((err) => {
             if (err && err.name === "AbortError") return;
-            if (currentDoneJob !== job) return;
+            if (currentDoneJob !== safeJob) return;
             if (err && err.message === "UNSUPPORTED_SHARE") {
               els.shareBtn.hidden = true;
               setShareHint(
@@ -320,7 +354,7 @@
               );
               return;
             }
-            els.shareBtn.textContent = getShareLabel(job);
+            els.shareBtn.textContent = getShareLabel(safeJob);
             els.shareBtn.disabled = false;
             setShareHint(
               "Não foi possível pré-carregar automaticamente. Toque no botão para tentar novamente ou use 'Salvar arquivo'."
@@ -333,7 +367,7 @@
           });
       } else {
         els.shareBtn.disabled = false;
-        els.shareBtn.textContent = getShareLabel(job);
+        els.shareBtn.textContent = getShareLabel(safeJob);
       }
     } else {
       els.shareBtn.hidden = true;
@@ -347,8 +381,8 @@
     // On iOS, skip auto-download so Safari's native popup doesn't block 'Salvar na Fototeca'.
     if (!isIOS()) {
       const autoLink = document.createElement("a");
-      autoLink.href = job.downloadUrl;
-      autoLink.setAttribute("download", job.filename || "download");
+      autoLink.href = safeJob.downloadUrl;
+      autoLink.setAttribute("download", safeJob.filename || "download");
       autoLink.rel = "noopener";
       document.body.appendChild(autoLink);
       autoLink.click();
@@ -550,7 +584,7 @@
               : "Processando vídeo em MP4 (pode levar alguns segundos)."
           );
         } else if (job.status === "done") {
-          showDone(job);
+          showDone(job, cfg);
           return;
         } else if (job.status === "error") {
           throw new Error(job.error || "Falha ao processar o vídeo.");

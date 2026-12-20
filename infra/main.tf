@@ -94,6 +94,33 @@ resource "aws_s3_bucket_cors_configuration" "storage" {
   }
 }
 
+resource "aws_s3_bucket_policy" "storage_tls_only" {
+  bucket = aws_s3_bucket.storage.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.storage.arn,
+          "${aws_s3_bucket.storage.arn}/*",
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport" = "false"
+          }
+        }
+      }
+    ]
+  })
+
+  depends_on = [aws_s3_bucket_public_access_block.storage]
+}
+
 # -----------------------------------------------------------------------------
 # ECR Repository + Automatic Docker Build & Push
 # -----------------------------------------------------------------------------
@@ -266,6 +293,12 @@ resource "aws_lambda_function" "app" {
     aws_iam_role_policy.lambda,
     aws_cloudwatch_log_group.lambda,
   ]
+}
+
+resource "aws_lambda_function_event_invoke_config" "app" {
+  function_name                = aws_lambda_function.app.function_name
+  maximum_event_age_in_seconds = 60
+  maximum_retry_attempts       = 0
 }
 
 # -----------------------------------------------------------------------------
