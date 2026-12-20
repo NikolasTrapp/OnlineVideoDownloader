@@ -3,7 +3,7 @@ FROM public.ecr.aws/lambda/python:3.12
 ARG TARGETARCH
 
 # Install minimal runtime tools (nodejs helps yt-dlp solve YouTube JS challenges)
-RUN dnf install -y tar xz curl nodejs && \
+RUN dnf install -y tar xz nodejs && \
     dnf clean all && \
     rm -rf /var/cache/dnf
 
