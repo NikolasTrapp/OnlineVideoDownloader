@@ -171,6 +171,11 @@
       btn.setAttribute("aria-pressed", String(active));
     });
 
+    const trimExpanded = els.trimToggleBtn.getAttribute("aria-expanded") === "true";
+    els.trimToggleBtn.querySelector("span").textContent = trimExpanded
+      ? t("trim.hide")
+      : t("trim.toggle");
+
     updateBadge(loadConfig());
     syncFormatUI();
     if (uiState === "done" && currentDoneJob) {
@@ -214,7 +219,7 @@
     localStorage.setItem(LANG_KEY, safeLang);
 
     try {
-      const resp = await fetch(`locales/${safeLang}.json?v=6`);
+      const resp = await fetch(`locales/${safeLang}.json?v=7`);
       if (!resp.ok) throw new Error("locale load failed");
       dict = await resp.json();
     } catch {
@@ -740,6 +745,7 @@
       useBtn.textContent = t("history.use");
       useBtn.addEventListener("click", () => {
         cancelActivePreload();
+        clearTrimFields();
         els.urlInput.value = item.url || "";
         const targetFmt = item.format === "mp3" ? "mp3" : "mp4";
         const radio = document.querySelector(`input[name="format"][value="${targetFmt}"]`);
@@ -1202,10 +1208,26 @@
     if (e.key === "Escape" && !els.configModal.hidden) closeConfigModal();
   });
 
+  function clearTrimFields() {
+    els.trimStartInput.value = "";
+    els.trimEndInput.value = "";
+  }
+
+  function maybeAutoSelectSoundCloud(url) {
+    const preview = parseMediaPreview(url);
+    if (preview && preview.platform === "soundcloud") {
+      const mp3Radio = document.querySelector('input[name="format"][value="mp3"]');
+      if (mp3Radio) mp3Radio.checked = true;
+      syncFormatUI();
+    }
+  }
+
   els.pasteUrlBtn.addEventListener("click", () =>
     pasteInto(els.urlInput, () => {
       cancelActivePreload();
+      clearTrimFields();
       resetToIdleButtons();
+      maybeAutoSelectSoundCloud(els.urlInput.value);
       updatePreview();
     })
   );
@@ -1284,25 +1306,23 @@
   els.urlInput.addEventListener("input", () => {
     cancelActivePreload();
     resetToIdleButtons();
-    const preview = parseMediaPreview(els.urlInput.value);
-    if (preview && preview.platform === "soundcloud") {
-      const mp3Radio = document.querySelector('input[name="format"][value="mp3"]');
-      if (mp3Radio) mp3Radio.checked = true;
-      syncFormatUI();
-    }
+    maybeAutoSelectSoundCloud(els.urlInput.value);
     updatePreview();
   });
 
   els.urlInput.addEventListener("paste", () =>
     setTimeout(() => {
       cancelActivePreload();
+      clearTrimFields();
       resetToIdleButtons();
+      maybeAutoSelectSoundCloud(els.urlInput.value);
       updatePreview();
     }, 0)
   );
 
   els.clearUrlBtn.addEventListener("click", () => {
     cancelActivePreload();
+    clearTrimFields();
     els.urlInput.value = "";
     resetToIdleButtons();
     updatePreview();
@@ -1329,12 +1349,7 @@
     const sharedUrl = extractSharedUrlFromQuery();
     if (sharedUrl) {
       els.urlInput.value = sharedUrl;
-      const preview = parseMediaPreview(sharedUrl);
-      if (preview && preview.platform === "soundcloud") {
-        const mp3Radio = document.querySelector('input[name="format"][value="mp3"]');
-        if (mp3Radio) mp3Radio.checked = true;
-        syncFormatUI();
-      }
+      maybeAutoSelectSoundCloud(sharedUrl);
       updatePreview();
       if (window.history && window.history.replaceState) {
         window.history.replaceState({}, document.title, window.location.pathname);

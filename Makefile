@@ -15,7 +15,7 @@ local-build:
 	docker build -t $(LOCAL_IMAGE) backend
 
 local-up: local-build
-	docker run --rm -p 8080:8080 --entrypoint python3 $(LOCAL_IMAGE) /var/task/local_server.py
+	docker run --rm -p 127.0.0.1:8080:8080 --entrypoint python3 $(LOCAL_IMAGE) /var/task/local_server.py
 
 tf-fmt:
 	terraform fmt -recursive infra

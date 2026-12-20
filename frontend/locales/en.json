@@ -119,6 +119,7 @@
     "URL_TOO_LONG": "URL is too long.",
     "URL_HAS_SPACES": "URL cannot contain spaces.",
     "INVALID_SCHEME": "Only http/https URLs are allowed.",
+    "INVALID_PORT": "Only standard HTTP/HTTPS ports are allowed.",
     "URL_CREDENTIALS_FORBIDDEN": "URLs with embedded credentials are not allowed.",
     "UNSUPPORTED_PLATFORM": "Unsupported platform. Use YouTube, Instagram, TikTok, X, Reddit, Vimeo, or SoundCloud.",
     "MISSING_MEDIA_PATH": "Provide the direct link to a video, short, reel, or track.",

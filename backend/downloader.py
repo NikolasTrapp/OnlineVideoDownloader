@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import unicodedata
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, urlparse
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_HOSTNAMES = frozenset(
     {
@@ -105,6 +108,12 @@ def validate_url(raw_url: Any) -> str:
             "URLs with embedded credentials are not allowed.",
             code="URL_CREDENTIALS_FORBIDDEN",
         )
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValidationError("Invalid URL port.", code="INVALID_PORT") from exc
+    if port not in (None, 80, 443):
+        raise ValidationError("Only standard HTTP/HTTPS ports are allowed.", code="INVALID_PORT")
 
     hostname = (parsed.hostname or "").lower().rstrip(".")
     if hostname not in ALLOWED_HOSTNAMES:
@@ -451,8 +460,20 @@ def download_media(
         ydl_opts["merge_output_format"] = "mp4"
         content_type = "video/mp4"
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(validated_url, download=True)
+    info: dict[str, Any] | None = None
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(validated_url, download=True)
+    except yt_dlp.utils.PostProcessingError as exc:
+        # Fallback if EmbedThumbnail fails after the MP3 audio was already extracted.
+        if validated_fmt == "mp3" and any(
+            p.is_file() and p.suffix.lower() == ".mp3" for p in target_dir.iterdir()
+        ):
+            logger.warning("MP3 post-processing warning (continuing without cover): %s", exc)
+            with yt_dlp.YoutubeDL({**ydl_opts, "writethumbnail": False, "postprocessors": []}) as ydl:
+                info = ydl.extract_info(validated_url, download=False)
+        else:
+            raise
 
     if not info:
         raise DownloadError("Não foi possível obter informações do vídeo.")

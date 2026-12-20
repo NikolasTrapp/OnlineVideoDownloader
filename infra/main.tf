@@ -293,6 +293,36 @@ resource "aws_lambda_function" "app" {
     aws_iam_role_policy.lambda,
     aws_cloudwatch_log_group.lambda,
   ]
+
+  lifecycle {
+    # The weekly GitHub Actions OIDC workflow updates image_uri independently.
+    ignore_changes = [image_uri]
+  }
+}
+
+resource "terraform_data" "lambda_image_sync" {
+  triggers_replace = [
+    local.image_uri,
+    aws_lambda_function.app.arn,
+  ]
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-euo", "pipefail", "-c"]
+    command     = <<-EOT
+      aws lambda update-function-code \
+        --function-name "${aws_lambda_function.app.function_name}" \
+        --image-uri "${local.image_uri}" \
+        --region "${data.aws_region.current.name}" >/dev/null
+      aws lambda wait function-updated-v2 \
+        --function-name "${aws_lambda_function.app.function_name}" \
+        --region "${data.aws_region.current.name}"
+    EOT
+  }
+
+  depends_on = [
+    terraform_data.docker_build_push,
+    aws_lambda_function.app,
+  ]
 }
 
 resource "aws_lambda_function_event_invoke_config" "app" {

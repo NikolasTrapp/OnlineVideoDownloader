@@ -122,15 +122,22 @@ def _fetch_cookies_if_present(bucket: str, cookies_key: str, dest: Path) -> Path
         return None
 
 
+MAX_REQUEST_BODY_BYTES = 16 * 1024
+
+
 def _parse_body(event: dict[str, Any]) -> dict[str, Any]:
     raw_body = event.get("body")
     if not raw_body:
         return {}
+    if isinstance(raw_body, str) and len(raw_body.encode("utf-8")) > MAX_REQUEST_BODY_BYTES:
+        raise ValidationError("Request payload is too large.", code="PAYLOAD_TOO_LARGE")
     if event.get("isBase64Encoded"):
         raw_body = base64.b64decode(raw_body).decode("utf-8")
+        if len(raw_body.encode("utf-8")) > MAX_REQUEST_BODY_BYTES:
+            raise ValidationError("Request payload is too large.", code="PAYLOAD_TOO_LARGE")
     parsed = json.loads(raw_body)
     if not isinstance(parsed, dict):
-        raise ValidationError("Corpo da requisição inválido.")
+        raise ValidationError("Invalid request body.", code="INVALID_JSON")
     return parsed
 
 

@@ -1,15 +1,15 @@
 "use strict";
 
-const CACHE_NAME = "ovd-shell-v6";
+const CACHE_NAME = "ovd-shell-v7";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=6",
-  "./sigv4.js?v=6",
-  "./app.js?v=6",
-  "./manifest.json?v=6",
-  "./locales/en.json?v=6",
-  "./locales/pt-BR.json?v=6",
+  "./styles.css?v=7",
+  "./sigv4.js?v=7",
+  "./app.js?v=7",
+  "./manifest.json?v=7",
+  "./locales/en.json?v=7",
+  "./locales/pt-BR.json?v=7",
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/apple-touch-icon.png",
@@ -43,11 +43,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  const hasShareParams = url.searchParams.has("url") || url.searchParams.has("text");
+
   // Network-first so GitHub Pages updates always show up promptly.
   event.respondWith(
     fetch(req)
       .then((resp) => {
-        if (resp && resp.status === 200 && resp.type === "basic") {
+        if (!hasShareParams && resp && resp.status === 200 && resp.type === "basic") {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
         }

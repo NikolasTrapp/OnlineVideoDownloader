@@ -147,6 +147,11 @@ class TestValidation(unittest.TestCase):
             with self.assertRaises(downloader.ValidationError, msg=f"Should reject: {url}"):
                 downloader.validate_url(url)
 
+    def test_non_standard_port_rejected(self) -> None:
+        with self.assertRaises(downloader.ValidationError) as ctx:
+            downloader.validate_url("https://www.youtube.com:8443/watch?v=abc123")
+        self.assertEqual(ctx.exception.code, "INVALID_PORT")
+
     def test_format_and_quality_validation(self) -> None:
         self.assertEqual(downloader.validate_format("MP4"), "mp4")
         self.assertEqual(downloader.validate_format("mp3"), "mp3")
@@ -381,6 +386,16 @@ class TestHandler(unittest.TestCase):
         )
         self.assertEqual(unknown["statusCode"], 404)
         self.assertEqual(json.loads(unknown["body"])["errorCode"], "NOT_FOUND")
+
+    def test_oversized_request_body_rejected(self) -> None:
+        big_event = {
+            "rawPath": "/jobs",
+            "requestContext": {"http": {"method": "POST"}},
+            "body": json.dumps({"url": "https://youtu.be/abc", "pad": "x" * 20000}),
+        }
+        resp = handler.lambda_handler(big_event, FakeContext())
+        self.assertEqual(resp["statusCode"], 400)
+        self.assertEqual(json.loads(resp["body"])["errorCode"], "PAYLOAD_TOO_LARGE")
 
     def test_get_s3_client_uses_regional_endpoint(self) -> None:
         handler._s3_client = None
