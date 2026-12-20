@@ -5,6 +5,7 @@
   const POLL_INTERVAL_MS = 2000;
   const MAX_POLL_TIME_MS = 6 * 60 * 1000;
   const MAX_SHARE_FILE_BYTES = 150 * 1024 * 1024;
+  const MAX_PRELOAD_SHARE_BYTES = 100 * 1024 * 1024;
 
   const ALLOWED_HOSTNAMES = new Set([
     "youtube.com",
@@ -56,6 +57,7 @@
   };
 
   let activePollAbort = null;
+  let activePreloadAbort = null;
   let currentDoneJob = null;
   let cachedShareFile = null;
 
@@ -75,9 +77,34 @@
   }
 
   function getShareLabel(job) {
-    return job && job.format === "mp3"
-      ? "Compartilhar áudio"
-      : "Salvar na Fototeca";
+    if (job && job.format === "mp3") {
+      return "Compartilhar áudio";
+    }
+    return isIOS() ? "Salvar na Fototeca" : "Compartilhar vídeo";
+  }
+
+  function cancelActivePreload() {
+    if (activePreloadAbort) {
+      activePreloadAbort.abort();
+      activePreloadAbort = null;
+    }
+  }
+
+  async function fetchShareFile(job, signal) {
+    const resp = await fetch(job.downloadUrl, { signal });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    const filename =
+      job.filename || (job.format === "mp3" ? "audio.mp3" : "video.mp4");
+    const mime = job.format === "mp3" ? "audio/mpeg" : "video/mp4";
+    const file = new File([blob], filename, { type: mime });
+
+    if (!navigator.canShare({ files: [file] })) {
+      throw new Error("UNSUPPORTED_SHARE");
+    }
+    return file;
   }
 
   function setShareHint(msg) {
@@ -242,6 +269,7 @@
     els.errorState.hidden = true;
     els.doneState.hidden = false;
 
+    cancelActivePreload();
     currentDoneJob = job;
     cachedShareFile = null;
     setShareHint("");
@@ -260,10 +288,53 @@
 
     const tooLargeForShare =
       typeof job.filesize === "number" && job.filesize > MAX_SHARE_FILE_BYTES;
+    const canPreloadIOS =
+      isIOS() &&
+      !(typeof job.filesize === "number" && job.filesize > MAX_PRELOAD_SHARE_BYTES);
+
     if (supportsFileShare() && !tooLargeForShare) {
       els.shareBtn.hidden = false;
-      els.shareBtn.disabled = false;
-      els.shareBtn.textContent = getShareLabel(job);
+      if (canPreloadIOS) {
+        const controller = new AbortController();
+        activePreloadAbort = controller;
+        els.shareBtn.disabled = true;
+        els.shareBtn.textContent =
+          job.format === "mp3"
+            ? "Preparando áudio…"
+            : "Preparando para Fototeca…";
+
+        fetchShareFile(job, controller.signal)
+          .then((file) => {
+            if (currentDoneJob !== job || controller.signal.aborted) return;
+            cachedShareFile = file;
+            els.shareBtn.textContent = getShareLabel(job);
+            els.shareBtn.disabled = false;
+          })
+          .catch((err) => {
+            if (err && err.name === "AbortError") return;
+            if (currentDoneJob !== job) return;
+            if (err && err.message === "UNSUPPORTED_SHARE") {
+              els.shareBtn.hidden = true;
+              setShareHint(
+                "Este navegador não permite compartilhar este arquivo. Use 'Salvar arquivo'."
+              );
+              return;
+            }
+            els.shareBtn.textContent = getShareLabel(job);
+            els.shareBtn.disabled = false;
+            setShareHint(
+              "Não foi possível pré-carregar automaticamente. Toque no botão para tentar novamente ou use 'Salvar arquivo'."
+            );
+          })
+          .finally(() => {
+            if (activePreloadAbort === controller) {
+              activePreloadAbort = null;
+            }
+          });
+      } else {
+        els.shareBtn.disabled = false;
+        els.shareBtn.textContent = getShareLabel(job);
+      }
     } else {
       els.shareBtn.hidden = true;
       if (supportsFileShare() && tooLargeForShare) {
@@ -299,18 +370,7 @@
       let file = cachedShareFile;
       if (!file) {
         els.shareBtn.textContent = "Preparando arquivo…";
-        const resp = await fetch(job.downloadUrl);
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}`);
-        }
-        const blob = await resp.blob();
-        const filename = job.filename || (job.format === "mp3" ? "audio.mp3" : "video.mp4");
-        const mime = job.format === "mp3" ? "audio/mpeg" : "video/mp4";
-        file = new File([blob], filename, { type: mime });
-
-        if (!navigator.canShare({ files: [file] })) {
-          throw new Error("UNSUPPORTED_SHARE");
-        }
+        file = await fetchShareFile(job);
         cachedShareFile = file;
       }
 
@@ -327,10 +387,13 @@
       }
       if (err && err.name === "NotAllowedError" && cachedShareFile) {
         // Safari expired the user gesture while downloading; second tap shares instantly.
-        els.shareBtn.textContent =
-          job.format === "mp3"
-            ? "Toque novamente para compartilhar"
-            : "Toque novamente para salvar na Fototeca";
+        if (job.format === "mp3") {
+          els.shareBtn.textContent = "Toque novamente para compartilhar";
+        } else {
+          els.shareBtn.textContent = isIOS()
+            ? "Toque novamente para salvar na Fototeca"
+            : "Toque novamente para compartilhar vídeo";
+        }
         setShareHint("Arquivo carregado! Toque mais uma vez para abrir o menu de compartilhamento.");
         return;
       }
@@ -449,6 +512,7 @@
     const controller = new AbortController();
     activePollAbort = controller;
 
+    cancelActivePreload();
     currentDoneJob = null;
     cachedShareFile = null;
     setShareHint("");
