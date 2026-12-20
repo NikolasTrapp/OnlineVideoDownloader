@@ -100,16 +100,16 @@ html,
 body {
   margin: 0;
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Inter, sans-serif;
   background: var(--bg);
   color: var(--text);
-  display: flex;
-  justify-content: center;
+  display: block;
   padding: max(28px, env(safe-area-inset-top)) 16px max(40px, env(safe-area-inset-bottom));
-  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -179,6 +179,7 @@ body {
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 72% 62% at 50% 24%, #000 35%, transparent 100%);
   mask-image: radial-gradient(ellipse 72% 62% at 50% 24%, #000 35%, transparent 100%);
 }
 
@@ -215,6 +216,7 @@ body {
   z-index: 1;
   width: 100%;
   max-width: 680px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -1416,6 +1418,19 @@ code {
 }
 
 @media (max-width: 520px) {
+  body {
+    padding: max(18px, env(safe-area-inset-top)) 14px max(34px, env(safe-area-inset-bottom));
+  }
+
+  .header {
+    gap: 12px;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .studio-card {
     padding: 18px;
   }

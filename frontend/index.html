@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Video Downloader — Studio</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body data-platform="default" data-state="idle">
   <!-- Ambient Aurora + Grid + Cursor Spotlight -->
@@ -24,7 +24,7 @@
   </div>
 
   <!-- Subtle celebration canvas -->
-  <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+  <canvas id="fxCanvas" class="fx-canvas" width="0" height="0" aria-hidden="true"></canvas>
 
   <div class="container">
     <header class="header">
@@ -373,7 +373,7 @@
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="sigv4.js"></script>
-  <script src="app.js"></script>
+  <script src="sigv4.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
