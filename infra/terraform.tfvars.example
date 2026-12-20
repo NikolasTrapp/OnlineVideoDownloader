@@ -14,3 +14,7 @@ alert_email = "voce@exemplo.com"
 
 # Arquitetura da Lambda ("arm64" é mais barata e rápida)
 architecture = "arm64"
+
+# Opcional: habilita role OIDC para o workflow semanal atualizar o yt-dlp sem chaves fixas
+# github_repo = "seu-usuario/OnlineVideoDownloader"
+# create_github_oidc_provider = true

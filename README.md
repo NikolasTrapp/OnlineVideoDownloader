@@ -1,6 +1,6 @@
 # OnlineVideoDownloader
 
-A minimal, ad-free **YouTube & Instagram downloader** (MP4 / MP3) with zero ads and zero popups.
+A minimal, ad-free **video & audio downloader** (MP4 / MP3) supporting **YouTube, Instagram, TikTok, X/Twitter, Reddit, Vimeo, and SoundCloud** — installable as a **PWA** with optional **clip trimming** and embedded **MP3 cover art / ID3 tags**.
 
 This is a **Bring Your Own Backend (BYOB)** open-source project: the public web UI holds **no secrets, no endpoints, and no shared server**. Everyone plugs in their own private AWS backend (~**$0.05/month**) via Terraform — or runs it locally with Docker for **$0**.
 
@@ -95,7 +95,13 @@ AWS datacenter IPs sometimes hit *"Sign in to confirm you're not a bot"* or logi
 
 ## Maintenance
 
-- **Update `yt-dlp`:**
+- **Automatic weekly `yt-dlp` updates (AWS OIDC, zero static keys):**
+  1. Set `github_repo = "<your-user>/<your-repo>"` in `infra/terraform.tfvars` and run `make tf-apply`.
+  2. In GitHub **Settings → Secrets and variables → Actions → Variables**, add:
+     - `AWS_UPDATER_ROLE_ARN` = output of `terraform -chdir=infra output -raw github_updater_role_arn`
+     - `AWS_REGION` = your AWS region (e.g. `sa-east-1`)
+  The workflow `.github/workflows/update-ytdlp.yml` runs every Monday (or manually via **Actions**).
+- **Manual `yt-dlp` update:**
   ```bash
   terraform -chdir=infra taint terraform_data.docker_build_push
   make tf-apply

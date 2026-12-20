@@ -116,6 +116,15 @@ class TestValidation(unittest.TestCase):
             "https://www.instagram.com/reel/Cxyz123/",
             "https://instagram.com/p/Cxyz123/",
             "https://m.instagram.com/reels/Cxyz123/",
+            "https://www.tiktok.com/@user/video/1234567890",
+            "https://vm.tiktok.com/ZM123456/",
+            "https://x.com/user/status/1234567890",
+            "https://twitter.com/user/status/1234567890",
+            "https://www.reddit.com/r/videos/comments/abc123/test/",
+            "https://v.redd.it/abc123",
+            "https://vimeo.com/123456789",
+            "https://soundcloud.com/artist/track-name",
+            "https://on.soundcloud.com/abcd1234",
         ]
         for url in valid:
             self.assertEqual(downloader.validate_url(url), url)
@@ -201,6 +210,35 @@ class TestValidation(unittest.TestCase):
         )
         self.assertIn("/bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/", q720_sel)
         self.assertTrue(q720_sel.endswith("/best"))
+
+    def test_validate_trim_range(self) -> None:
+        self.assertEqual(downloader.validate_trim_range(None, None), (None, None))
+        self.assertEqual(downloader.validate_trim_range("", ""), (None, None))
+        self.assertEqual(downloader.validate_trim_range("01:15", "01:45"), (75.0, 105.0))
+        self.assertEqual(downloader.validate_trim_range("01:02:03", "01:03:03"), (3723.0, 3783.0))
+        self.assertEqual(downloader.validate_trim_range(10, 40), (10.0, 40.0))
+        self.assertEqual(downloader.validate_trim_range("00:30", ""), (30.0, None))
+        self.assertEqual(downloader.validate_trim_range("", "00:30"), (None, 30.0))
+
+        for bad_start, bad_end in [
+            ("02:00", "01:00"),
+            ("01:00", "01:00"),
+            ("01:99", "02:00"),
+            ("abc", "02:00"),
+            ("00:00", "03:00:00"),
+        ]:
+            with self.assertRaises(downloader.ValidationError):
+                downloader.validate_trim_range(bad_start, bad_end, max_duration_sec=7200)
+
+    def test_find_downloaded_file_ignores_thumbnails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "output.webp").write_bytes(b"x" * 50000)
+            (work / "output.jpg").write_bytes(b"y" * 50000)
+            audio = work / "output.mp3"
+            audio.write_bytes(b"a" * 1000)
+            found = downloader._find_downloaded_file(work, "mp3")
+            self.assertEqual(found, audio)
 
 
 class TestHandler(unittest.TestCase):
@@ -353,11 +391,52 @@ class TestHandler(unittest.TestCase):
 
         self.assertEqual(captured["service"], "s3")
         self.assertEqual(captured["kwargs"]["region_name"], "sa-east-1")
-        self.assertEqual(
-            captured["kwargs"]["endpoint_url"],
-            "https://s3.sa-east-1.amazonaws.com",
-        )
+        self.assertEqual(captured["kwargs"]["endpoint_url"], "https://s3.sa-east-1.amazonaws.com")
         self.assertIn("config", captured["kwargs"])
+
+    def test_create_job_forwards_trim_range(self) -> None:
+        resp = handler.lambda_handler(
+            self._http_event(
+                "POST",
+                "/jobs",
+                {
+                    "url": "https://youtu.be/dQw4w9WgXcQ",
+                    "format": "mp4",
+                    "quality": "720",
+                    "startTime": "01:10",
+                    "endTime": "01:40",
+                },
+            ),
+            FakeContext(),
+        )
+        self.assertEqual(resp["statusCode"], 202)
+        worker_payload = json.loads(self.lam.invocations[0]["Payload"].decode("utf-8"))
+        self.assertEqual(worker_payload["start_sec"], 70.0)
+        self.assertEqual(worker_payload["end_sec"], 100.0)
+
+        captured_args: dict = {}
+
+        def fake_dl(**kwargs):
+            captured_args.update(kwargs)
+            work_dir = Path(kwargs["work_dir"])
+            out = work_dir / "output.mp4"
+            out.write_bytes(b"clip")
+            return {
+                "filepath": str(out),
+                "filename": "clip.mp4",
+                "utf8_filename": "clip.mp4",
+                "title": "clip",
+                "duration": 30,
+                "filesize": 4,
+                "format": "mp4",
+                "content_type": "video/mp4",
+            }
+
+        with mock.patch.object(handler, "download_media", side_effect=fake_dl):
+            res = handler.lambda_handler(worker_payload, FakeContext())
+        self.assertTrue(res["ok"])
+        self.assertEqual(captured_args["start_sec"], 70.0)
+        self.assertEqual(captured_args["end_sec"], 100.0)
 
 
 if __name__ == "__main__":

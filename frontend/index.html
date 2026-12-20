@@ -9,9 +9,13 @@
   />
   <meta name="theme-color" content="#faf7f2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Downloader" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="manifest.json?v=5" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Downloader.</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <main class="page">
@@ -90,6 +94,23 @@
             <button type="button" class="soft-chip" data-quality="1080" aria-pressed="false" data-i18n="quality.1080">1080p</button>
             <button type="button" class="soft-chip is-active" data-quality="720" aria-pressed="true" data-i18n="quality.720">720p</button>
             <button type="button" class="soft-chip" data-quality="480" aria-pressed="false" data-i18n="quality.480">480p</button>
+          </div>
+        </div>
+
+        <div class="trim-block">
+          <button id="trimToggleBtn" type="button" class="trim-toggle" aria-expanded="false">
+            <span data-i18n="trim.toggle">Trim clip (optional)</span>
+          </button>
+          <div id="trimFields" class="trim-fields" hidden>
+            <div class="trim-field">
+              <label for="trimStartInput" class="trim-label" data-i18n="trim.start">Start</label>
+              <input id="trimStartInput" type="text" inputmode="text" placeholder="00:00" autocomplete="off" />
+            </div>
+            <span class="trim-arrow" aria-hidden="true">→</span>
+            <div class="trim-field">
+              <label for="trimEndInput" class="trim-label" data-i18n="trim.end">End</label>
+              <input id="trimEndInput" type="text" inputmode="text" placeholder="00:30" autocomplete="off" />
+            </div>
           </div>
         </div>
 
@@ -191,7 +212,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="sigv4.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="sigv4.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

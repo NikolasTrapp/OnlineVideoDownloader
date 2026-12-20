@@ -23,6 +23,30 @@
     "instagram.com",
     "www.instagram.com",
     "m.instagram.com",
+    "tiktok.com",
+    "www.tiktok.com",
+    "m.tiktok.com",
+    "vm.tiktok.com",
+    "vt.tiktok.com",
+    "x.com",
+    "www.x.com",
+    "mobile.x.com",
+    "twitter.com",
+    "www.twitter.com",
+    "mobile.twitter.com",
+    "reddit.com",
+    "www.reddit.com",
+    "old.reddit.com",
+    "m.reddit.com",
+    "v.redd.it",
+    "redd.it",
+    "vimeo.com",
+    "www.vimeo.com",
+    "player.vimeo.com",
+    "soundcloud.com",
+    "www.soundcloud.com",
+    "m.soundcloud.com",
+    "on.soundcloud.com",
   ]);
 
   const $ = (id) => document.getElementById(id);
@@ -56,6 +80,10 @@
     doneMetaChips: $("doneMetaChips"),
     controlsRow: $("controlsRow"),
     qualityGroup: $("qualityGroup"),
+    trimToggleBtn: $("trimToggleBtn"),
+    trimFields: $("trimFields"),
+    trimStartInput: $("trimStartInput"),
+    trimEndInput: $("trimEndInput"),
     errorBanner: $("errorBanner"),
     shareHint: $("shareHint"),
     submitBtn: $("submitBtn"),
@@ -159,7 +187,7 @@
     localStorage.setItem(LANG_KEY, safeLang);
 
     try {
-      const resp = await fetch(`locales/${safeLang}.json?v=4`);
+      const resp = await fetch(`locales/${safeLang}.json?v=5`);
       if (!resp.ok) throw new Error("locale load failed");
       dict = await resp.json();
     } catch {
@@ -408,12 +436,79 @@
       return {
         platform: "instagram",
         monogram: "IG",
+        artClass: "is-ig",
         typeKey,
         thumbUrl: null,
       };
     }
 
+    if (host.includes("tiktok.com")) {
+      return { platform: "tiktok", monogram: "TT", artClass: "is-tt", typeKey: "preview.ttVideo", thumbUrl: null };
+    }
+    if (host === "x.com" || host.endsWith(".x.com") || host.includes("twitter.com")) {
+      return { platform: "x", monogram: "X", artClass: "is-x", typeKey: "preview.xPost", thumbUrl: null };
+    }
+    if (host.includes("reddit.com") || host.includes("redd.it")) {
+      return { platform: "reddit", monogram: "RD", artClass: "is-rd", typeKey: "preview.rdPost", thumbUrl: null };
+    }
+    if (host.includes("vimeo.com")) {
+      return { platform: "vimeo", monogram: "VM", artClass: "is-vm", typeKey: "preview.vmVideo", thumbUrl: null };
+    }
+    if (host.includes("soundcloud.com")) {
+      return { platform: "soundcloud", monogram: "SC", artClass: "is-sc", typeKey: "preview.scTrack", thumbUrl: null };
+    }
+
     return null;
+  }
+
+  function parseTimestampSec(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return null;
+    if (/^\d+(?:\.\d+)?$/.test(text)) {
+      const v = Number(text);
+      return Number.isFinite(v) && v >= 0 && v <= 86400 ? v : NaN;
+    }
+    const parts = text.split(":");
+    if (parts.length === 2 && /^\d{1,3}$/.test(parts[0]) && /^[0-5]\d$/.test(parts[1])) {
+      return Number(parts[0]) * 60 + Number(parts[1]);
+    }
+    if (
+      parts.length === 3 &&
+      /^\d{1,2}$/.test(parts[0]) &&
+      /^[0-5]\d$/.test(parts[1]) &&
+      /^[0-5]\d$/.test(parts[2])
+    ) {
+      return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
+    }
+    return NaN;
+  }
+
+  function getValidatedTrim() {
+    const startRaw = els.trimStartInput.value.trim();
+    const endRaw = els.trimEndInput.value.trim();
+    const startSec = parseTimestampSec(startRaw);
+    const endSec = parseTimestampSec(endRaw);
+    if (Number.isNaN(startSec) || Number.isNaN(endSec)) {
+      throw new Error(t("errors.invalidTrim"));
+    }
+    if (startSec !== null && endSec !== null && endSec <= startSec) {
+      throw new Error(t("errors.invalidTrimOrder"));
+    }
+    return {
+      startTime: startRaw || undefined,
+      endTime: endRaw || undefined,
+    };
+  }
+
+  function extractSharedUrlFromQuery() {
+    const params = new URLSearchParams(window.location.search);
+    const candidates = [params.get("url"), params.get("text")];
+    for (const val of candidates) {
+      if (!val) continue;
+      const match = val.match(/https?:\/\/\S+/i);
+      if (match) return match[0];
+    }
+    return "";
   }
 
   function resetToIdleButtons() {
@@ -464,7 +559,7 @@
       els.previewThumb.hidden = true;
       els.frameArt.hidden = false;
       els.frameArt.textContent = preview.monogram;
-      els.frameArt.classList.toggle("is-ig", preview.platform === "instagram");
+      els.frameArt.className = "frame-art" + (preview.artClass ? ` ${preview.artClass}` : "");
     }
   }
 
@@ -590,8 +685,17 @@
 
       const meta = document.createElement("span");
       meta.className = "history-meta";
+      const platformNames = {
+        youtube: "YouTube",
+        instagram: "Instagram",
+        tiktok: "TikTok",
+        x: "X",
+        reddit: "Reddit",
+        vimeo: "Vimeo",
+        soundcloud: "SoundCloud",
+      };
       const parts = [];
-      if (item.platform) parts.push(item.platform === "instagram" ? "Instagram" : "YouTube");
+      if (item.platform) parts.push(platformNames[item.platform] || item.platform);
       if (item.format === "mp4" && item.quality) {
         parts.push(t(`quality.${item.quality}`));
       }
@@ -911,8 +1015,10 @@
     }
 
     let url;
+    let trim;
     try {
       url = validateMediaUrl(els.urlInput.value);
+      trim = getValidatedTrim();
     } catch (err) {
       showError(err.message);
       return;
@@ -941,9 +1047,13 @@
     startLiquidTimer(startedAt, () => stageKey);
 
     try {
+      const reqBody = { url, format, quality };
+      if (trim.startTime) reqBody.startTime = trim.startTime;
+      if (trim.endTime) reqBody.endTime = trim.endTime;
+
       const created = await apiFetch(cfg, "/jobs", {
         method: "POST",
-        body: { url, format, quality },
+        body: reqBody,
         signal: controller.signal,
       });
 
@@ -1110,9 +1220,24 @@
     });
   });
 
+  els.trimToggleBtn.addEventListener("click", () => {
+    const expanded = els.trimToggleBtn.getAttribute("aria-expanded") === "true";
+    els.trimToggleBtn.setAttribute("aria-expanded", String(!expanded));
+    els.trimFields.hidden = expanded;
+    els.trimToggleBtn.querySelector("span").textContent = expanded
+      ? t("trim.toggle")
+      : t("trim.hide");
+  });
+
   els.urlInput.addEventListener("input", () => {
     cancelActivePreload();
     resetToIdleButtons();
+    const preview = parseMediaPreview(els.urlInput.value);
+    if (preview && preview.platform === "soundcloud") {
+      const mp3Radio = document.querySelector('input[name="format"][value="mp3"]');
+      if (mp3Radio) mp3Radio.checked = true;
+      syncFormatUI();
+    }
     updatePreview();
   });
 
@@ -1148,5 +1273,24 @@
 
   // Init
   const savedLang = localStorage.getItem(LANG_KEY);
-  loadLanguage(SUPPORTED_LANGS.includes(savedLang) ? savedLang : DEFAULT_LANG);
+  loadLanguage(SUPPORTED_LANGS.includes(savedLang) ? savedLang : DEFAULT_LANG).then(() => {
+    const sharedUrl = extractSharedUrlFromQuery();
+    if (sharedUrl) {
+      els.urlInput.value = sharedUrl;
+      const preview = parseMediaPreview(sharedUrl);
+      if (preview && preview.platform === "soundcloud") {
+        const mp3Radio = document.querySelector('input[name="format"][value="mp3"]');
+        if (mp3Radio) mp3Radio.checked = true;
+        syncFormatUI();
+      }
+      updatePreview();
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  });
+
+  if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 })();

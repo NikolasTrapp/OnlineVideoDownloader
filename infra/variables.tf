@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "Região da AWS onde a stack será criada (ex: us-east-1)."
   type        = string
-  default     = "us-east-1"
+  default     = "sa-east-1"
 }
 
 variable "project_name" {
@@ -88,4 +88,16 @@ variable "api_throttle_burst" {
   description = "Limite de burst no stage do API Gateway."
   type        = number
   default     = 4
+}
+
+variable "github_repo" {
+  description = "Repositório GitHub (ex: 'usuario/repo') autorizado via OIDC a atualizar a Lambda semanalmente. Deixe vazio para desativar."
+  type        = string
+  default     = ""
+}
+
+variable "create_github_oidc_provider" {
+  description = "Define se o Terraform deve criar o provedor OIDC do GitHub Actions (mude para false se já existir na conta AWS)."
+  type        = bool
+  default     = true
 }

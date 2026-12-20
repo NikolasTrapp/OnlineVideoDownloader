@@ -21,6 +21,7 @@ from downloader import (
     validate_format,
     validate_job_id,
     validate_quality,
+    validate_trim_range,
     validate_url,
 )
 
@@ -58,7 +59,14 @@ def _get_job(job_id: str) -> dict[str, Any] | None:
         return dict(job) if job else None
 
 
-def _run_job(job_id: str, url: str, fmt: str, quality: str) -> None:
+def _run_job(
+    job_id: str,
+    url: str,
+    fmt: str,
+    quality: str,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+) -> None:
     work_dir = BASE_DIR / job_id
     try:
         _set_job(job_id, {"status": "downloading", "format": fmt, "quality": quality})
@@ -71,6 +79,8 @@ def _run_job(job_id: str, url: str, fmt: str, quality: str) -> None:
             max_filesize_mb=MAX_FILESIZE_MB,
             max_duration_sec=MAX_DURATION_SEC,
             cookies_path=cookies,
+            start_sec=start_sec,
+            end_sec=end_sec,
         )
         _set_job(
             job_id,
@@ -142,6 +152,11 @@ class LocalHandler(BaseHTTPRequestHandler):
             url = validate_url(body.get("url"))
             fmt = validate_format(body.get("format", "mp4"))
             quality = validate_quality(body.get("quality", "best"))
+            start_sec, end_sec = validate_trim_range(
+                body.get("startTime"),
+                body.get("endTime"),
+                max_duration_sec=MAX_DURATION_SEC,
+            )
         except json.JSONDecodeError:
             self._send_json(400, {"error": "JSON inválido."})
             return
@@ -152,7 +167,9 @@ class LocalHandler(BaseHTTPRequestHandler):
         job_id = str(uuid.uuid4())
         _set_job(job_id, {"status": "queued", "format": fmt, "quality": quality})
         thread = threading.Thread(
-            target=_run_job, args=(job_id, url, fmt, quality), daemon=True
+            target=_run_job,
+            args=(job_id, url, fmt, quality, start_sec, end_sec),
+            daemon=True,
         )
         thread.start()
         self._send_json(202, {"jobId": job_id, "status": "queued"})

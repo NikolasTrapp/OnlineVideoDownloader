@@ -11,21 +11,54 @@ from urllib.parse import quote, urlparse
 
 ALLOWED_HOSTNAMES = frozenset(
     {
+        # YouTube
         "youtube.com",
         "www.youtube.com",
         "m.youtube.com",
         "music.youtube.com",
         "youtu.be",
         "www.youtu.be",
+        # Instagram
         "instagram.com",
         "www.instagram.com",
         "m.instagram.com",
+        # TikTok
+        "tiktok.com",
+        "www.tiktok.com",
+        "m.tiktok.com",
+        "vm.tiktok.com",
+        "vt.tiktok.com",
+        # X / Twitter
+        "x.com",
+        "www.x.com",
+        "mobile.x.com",
+        "twitter.com",
+        "www.twitter.com",
+        "mobile.twitter.com",
+        # Reddit
+        "reddit.com",
+        "www.reddit.com",
+        "old.reddit.com",
+        "m.reddit.com",
+        "v.redd.it",
+        "redd.it",
+        # Vimeo
+        "vimeo.com",
+        "www.vimeo.com",
+        "player.vimeo.com",
+        # SoundCloud
+        "soundcloud.com",
+        "www.soundcloud.com",
+        "m.soundcloud.com",
+        "on.soundcloud.com",
     }
 )
 
 ALLOWED_FORMATS = frozenset({"mp4", "mp3"})
 ALLOWED_QUALITIES = frozenset({"best", "1080", "720", "480"})
 MAX_URL_LENGTH = 2048
+MAX_TIMESTAMP_SEC = 86400
+THUMBNAIL_EXTENSIONS = frozenset({".webp", ".jpg", ".jpeg", ".png"})
 
 UUID4_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
@@ -63,13 +96,81 @@ def validate_url(raw_url: Any) -> str:
     hostname = (parsed.hostname or "").lower().rstrip(".")
     if hostname not in ALLOWED_HOSTNAMES:
         raise ValidationError(
-            "Apenas links do YouTube e Instagram são suportados."
+            "Plataforma não suportada. Use YouTube, Instagram, TikTok, X, Reddit, Vimeo ou SoundCloud."
         )
 
     if not parsed.path or parsed.path == "/":
-        raise ValidationError("Informe o link direto de um vídeo, short ou reel.")
+        raise ValidationError("Informe o link direto de um vídeo, short, reel ou faixa.")
 
     return url
+
+
+def parse_timestamp(raw: Any) -> float | None:
+    """Parse optional timestamp (seconds, MM:SS, or HH:MM:SS) into seconds."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        raise ValidationError("Tempo de recorte inválido.")
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+        if not (0 <= val <= MAX_TIMESTAMP_SEC):
+            raise ValidationError("Tempo de recorte fora do limite permitido.")
+        return val
+    if not isinstance(raw, str):
+        raise ValidationError("Tempo de recorte inválido.")
+
+    text = raw.strip()
+    if not text:
+        return None
+
+    # Plain numeric seconds (e.g. "90" or "90.5")
+    if re.fullmatch(r"\d+(?:\.\d+)?", text):
+        val = float(text)
+        if val > MAX_TIMESTAMP_SEC:
+            raise ValidationError("Tempo de recorte fora do limite permitido.")
+        return val
+
+    # MM:SS or HH:MM:SS
+    parts = text.split(":")
+    if len(parts) == 2:
+        if not (re.fullmatch(r"\d{1,3}", parts[0]) and re.fullmatch(r"[0-5]\d", parts[1])):
+            raise ValidationError("Use o formato MM:SS ou HH:MM:SS (ex: 01:15).")
+        val = float(int(parts[0]) * 60 + int(parts[1]))
+    elif len(parts) == 3:
+        if not (
+            re.fullmatch(r"\d{1,2}", parts[0])
+            and re.fullmatch(r"[0-5]\d", parts[1])
+            and re.fullmatch(r"[0-5]\d", parts[2])
+        ):
+            raise ValidationError("Use o formato MM:SS ou HH:MM:SS (ex: 01:02:30).")
+        val = float(int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2]))
+    else:
+        raise ValidationError("Use o formato MM:SS ou HH:MM:SS (ex: 01:15).")
+
+    if val > MAX_TIMESTAMP_SEC:
+        raise ValidationError("Tempo de recorte fora do limite permitido.")
+    return val
+
+
+def validate_trim_range(
+    raw_start: Any,
+    raw_end: Any,
+    max_duration_sec: int = 7200,
+) -> tuple[float | None, float | None]:
+    """Validate optional (start, end) clip range."""
+    start_sec = parse_timestamp(raw_start)
+    end_sec = parse_timestamp(raw_end)
+
+    if start_sec is not None and end_sec is not None:
+        if end_sec <= start_sec:
+            raise ValidationError("O tempo final deve ser maior que o tempo inicial.")
+        if (end_sec - start_sec) > max_duration_sec:
+            mins = max_duration_sec // 60
+            raise ValidationError(
+                f"O trecho selecionado excede a duração máxima ({mins} min)."
+            )
+
+    return start_sec, end_sec
 
 
 def validate_format(raw_fmt: Any) -> str:
@@ -193,14 +294,18 @@ def _build_mp4_format_selector(quality: str) -> str:
     )
 
 
-def _duration_filter(max_duration_sec: int) -> Callable[[dict[str, Any]], str | None]:
+def _duration_filter(
+    max_duration_sec: int,
+    has_bounded_trim: bool = False,
+) -> Callable[[dict[str, Any]], str | None]:
     def _match(info: dict[str, Any], *, incomplete: bool = False) -> str | None:
         if info.get("is_live"):
             return "Transmissões ao vivo não são suportadas."
-        duration = info.get("duration")
-        if duration is not None and duration > max_duration_sec:
-            mins = max_duration_sec // 60
-            return f"O vídeo excede a duração máxima permitida ({mins} min)."
+        if not has_bounded_trim:
+            duration = info.get("duration")
+            if duration is not None and duration > max_duration_sec:
+                mins = max_duration_sec // 60
+                return f"O vídeo excede a duração máxima permitida ({mins} min)."
         return None
 
     return _match
@@ -210,7 +315,10 @@ def _find_downloaded_file(work_dir: Path, preferred_ext: str) -> Path:
     candidates = [
         p
         for p in work_dir.iterdir()
-        if p.is_file() and p.name != "cookies.txt" and not p.name.endswith(".part")
+        if p.is_file()
+        and p.name != "cookies.txt"
+        and not p.name.endswith(".part")
+        and p.suffix.lower() not in THUMBNAIL_EXTENSIONS
     ]
     if not candidates:
         raise DownloadError("Nenhum arquivo foi gerado após o download.")
@@ -229,6 +337,8 @@ def download_media(
     max_filesize_mb: int = 400,
     max_duration_sec: int = 7200,
     cookies_path: str | Path | None = None,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
 ) -> dict[str, Any]:
     """Download and convert media from a validated URL into work_dir."""
     import yt_dlp  # Imported lazily so unit tests don't require yt-dlp installed.
@@ -236,6 +346,11 @@ def download_media(
     validated_url = validate_url(url)
     validated_fmt = validate_format(fmt)
     validated_quality = validate_quality(quality)
+    validated_start, validated_end = validate_trim_range(
+        start_sec, end_sec, max_duration_sec=max_duration_sec
+    )
+    has_trim = validated_start is not None or validated_end is not None
+    has_bounded_trim = validated_end is not None
 
     target_dir = Path(work_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -248,23 +363,42 @@ def download_media(
         "noprogress": True,
         "cachedir": str(target_dir / ".yt-dlp-cache"),
         "max_filesize": max_filesize_mb * 1024 * 1024,
-        "match_filter": _duration_filter(max_duration_sec),
+        "match_filter": _duration_filter(
+            max_duration_sec, has_bounded_trim=has_bounded_trim
+        ),
         "socket_timeout": 30,
         "retries": 2,
         "fragment_retries": 2,
     }
+
+    if has_trim:
+        range_start = validated_start if validated_start is not None else 0.0
+        range_end = validated_end if validated_end is not None else float("inf")
+        ydl_opts["download_ranges"] = yt_dlp.utils.download_range_func(
+            None, [(range_start, range_end)]
+        )
+        ydl_opts["force_keyframes_at_cuts"] = True
 
     if cookies_path and Path(cookies_path).is_file():
         ydl_opts["cookiefile"] = str(cookies_path)
 
     if validated_fmt == "mp3":
         ydl_opts["format"] = "bestaudio/best"
+        ydl_opts["writethumbnail"] = True
         ydl_opts["postprocessors"] = [
             {
                 "key": "FFmpegExtractAudio",
                 "preferredcodec": "mp3",
                 "preferredquality": "192",
-            }
+            },
+            {
+                "key": "FFmpegMetadata",
+                "add_metadata": True,
+            },
+            {
+                "key": "EmbedThumbnail",
+                "already_have_thumbnail": False,
+            },
         ]
         content_type = "audio/mpeg"
     else:

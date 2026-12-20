@@ -1,0 +1,78 @@
+name: Update yt-dlp Lambda Image
+
+on:
+  schedule:
+    # Every Monday at 06:00 UTC
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: "update-ytdlp"
+  cancel-in-progress: false
+
+jobs:
+  rebuild-and-deploy:
+    if: ${{ vars.AWS_UPDATER_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'sa-east-1' }}
+      ECR_REPO: ${{ vars.ECR_REPOSITORY || 'online-video-downloader' }}
+      LAMBDA_NAME: ${{ vars.LAMBDA_FUNCTION_NAME || 'online-video-downloader' }}
+      TARGET_ARCH: ${{ vars.LAMBDA_ARCH || 'arm64' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_UPDATER_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push refreshed Lambda image
+        id: build
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: auto-${{ github.run_number }}
+        run: |
+          PLATFORM="linux/arm64"
+          if [ "$TARGET_ARCH" = "x86_64" ]; then
+            PLATFORM="linux/amd64"
+          fi
+          IMAGE_URI="${REGISTRY}/${ECR_REPO}:${IMAGE_TAG}"
+          docker buildx build \
+            --no-cache \
+            --platform "${PLATFORM}" \
+            --provenance=false \
+            --sbom=false \
+            --push \
+            -t "${IMAGE_URI}" \
+            ./backend
+          echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
+
+      - name: Update AWS Lambda function code
+        run: |
+          aws lambda update-function-code \
+            --function-name "${LAMBDA_NAME}" \
+            --image-uri "${{ steps.build.outputs.image_uri }}" \
+            --region "${AWS_REGION}"
+          aws lambda wait function-updated-v2 \
+            --function-name "${LAMBDA_NAME}" \
+            --region "${AWS_REGION}"

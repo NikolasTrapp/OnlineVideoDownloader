@@ -14,7 +14,7 @@
     "line1": "Salve o que ",
     "em": "importa",
     "line2": "sem ruído.",
-    "subtitle": "Cole um link do YouTube ou Instagram. Sem anúncios, sem popups, direto para a sua Fototeca."
+    "subtitle": "YouTube, Instagram, TikTok, X, Reddit, Vimeo ou SoundCloud. Sem anúncios e sem popups."
   },
   "input": {
     "placeholder": "Cole seu link aqui…",
@@ -30,10 +30,21 @@
     "igPost": "Instagram · Post",
     "igStory": "Instagram · Story",
     "igMedia": "Instagram · Mídia",
+    "ttVideo": "TikTok · Vídeo",
+    "xPost": "X · Post",
+    "rdPost": "Reddit · Vídeo",
+    "vmVideo": "Vimeo · Vídeo",
+    "scTrack": "SoundCloud · Áudio",
     "readyVideo": "Vídeo pronto para captura",
     "readyAudio": "Áudio pronto para extrair",
     "videoSub": "{quality} · H.264 + AAC · Compatível com Fototeca",
-    "audioSub": "MP3 · 192 kbps · Stereo"
+    "audioSub": "MP3 · 192 kbps · Capa e tags ID3"
+  },
+  "trim": {
+    "toggle": "Recortar trecho (opcional)",
+    "hide": "Ocultar recorte",
+    "start": "Início",
+    "end": "Fim"
   },
   "format": {
     "mp4": "MP4 Vídeo",
@@ -74,10 +85,12 @@
   },
   "errors": {
     "invalidUrl": "Link inválido. Verifique se copiou o endereço completo.",
-    "emptyUrl": "Cole um link do YouTube ou Instagram.",
+    "emptyUrl": "Cole um link de uma plataforma suportada.",
     "scheme": "Apenas links http/https são suportados.",
-    "unsupportedHost": "Apenas links do YouTube e Instagram são suportados.",
-    "missingPath": "Informe o link direto de um vídeo, short ou reel.",
+    "unsupportedHost": "Use YouTube, Instagram, TikTok, X, Reddit, Vimeo ou SoundCloud.",
+    "missingPath": "Informe o link direto de um vídeo, short, reel ou faixa.",
+    "invalidTrim": "Use MM:SS ou HH:MM:SS no início/fim do recorte.",
+    "invalidTrimOrder": "O tempo final deve ser maior que o tempo inicial.",
     "badDownloadUrl": "Link de download inválido retornado pelo servidor.",
     "badLocalDownloadUrl": "Link de download inválido no modo local.",
     "untrustedDownloadUrl": "Link de download não confiável bloqueado por segurança.",

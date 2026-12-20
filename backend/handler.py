@@ -24,6 +24,7 @@ from downloader import (
     validate_format,
     validate_job_id,
     validate_quality,
+    validate_trim_range,
     validate_url,
 )
 
@@ -140,6 +141,11 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
     url = validate_url(event.get("url"))
     fmt = validate_format(event.get("format", "mp4"))
     quality = validate_quality(event.get("quality", "best"))
+    start_sec, end_sec = validate_trim_range(
+        event.get("start_sec"),
+        event.get("end_sec"),
+        max_duration_sec=cfg["max_duration_sec"],
+    )
 
     work_dir = Path("/tmp") / job_id
     try:
@@ -161,6 +167,8 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
             max_filesize_mb=cfg["max_filesize_mb"],
             max_duration_sec=cfg["max_duration_sec"],
             cookies_path=cookies_path,
+            start_sec=start_sec,
+            end_sec=end_sec,
         )
 
         s3_key = f"downloads/{job_id}/{result['filename']}"
@@ -218,6 +226,11 @@ def _handle_create_job(event: dict[str, Any], context: Any) -> dict[str, Any]:
         url = validate_url(body.get("url"))
         fmt = validate_format(body.get("format", "mp4"))
         quality = validate_quality(body.get("quality", "best"))
+        start_sec, end_sec = validate_trim_range(
+            body.get("startTime"),
+            body.get("endTime"),
+            max_duration_sec=cfg["max_duration_sec"],
+        )
     except json.JSONDecodeError:
         return _json_response(400, {"error": "JSON inválido."})
     except ValidationError as exc:
@@ -248,6 +261,8 @@ def _handle_create_job(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "url": url,
         "format": fmt,
         "quality": quality,
+        "start_sec": start_sec,
+        "end_sec": end_sec,
     }
     get_lambda_client().invoke(
         FunctionName=function_name,

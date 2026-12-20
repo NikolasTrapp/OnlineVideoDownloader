@@ -14,7 +14,7 @@
     "line1": "Save what ",
     "em": "matters",
     "line2": "without the noise.",
-    "subtitle": "Paste a YouTube or Instagram link. No ads, no popups, straight to your library."
+    "subtitle": "YouTube, Instagram, TikTok, X, Reddit, Vimeo or SoundCloud. No ads, no popups."
   },
   "input": {
     "placeholder": "Paste your link here…",
@@ -30,10 +30,21 @@
     "igPost": "Instagram · Post",
     "igStory": "Instagram · Story",
     "igMedia": "Instagram · Media",
+    "ttVideo": "TikTok · Video",
+    "xPost": "X · Post",
+    "rdPost": "Reddit · Video",
+    "vmVideo": "Vimeo · Video",
+    "scTrack": "SoundCloud · Audio",
     "readyVideo": "Video ready to capture",
     "readyAudio": "Audio ready to extract",
     "videoSub": "{quality} · H.264 + AAC · Photos ready",
-    "audioSub": "MP3 · 192 kbps · Stereo"
+    "audioSub": "MP3 · 192 kbps · Cover & ID3 tags"
+  },
+  "trim": {
+    "toggle": "Trim clip (optional)",
+    "hide": "Hide trim",
+    "start": "Start",
+    "end": "End"
   },
   "format": {
     "mp4": "MP4 Video",
@@ -74,10 +85,12 @@
   },
   "errors": {
     "invalidUrl": "Invalid link. Check that you copied the full address.",
-    "emptyUrl": "Paste a YouTube or Instagram link.",
+    "emptyUrl": "Paste a link from a supported platform.",
     "scheme": "Only http/https links are supported.",
-    "unsupportedHost": "Only YouTube and Instagram links are supported.",
-    "missingPath": "Paste the direct link to a video, short, or reel.",
+    "unsupportedHost": "Use YouTube, Instagram, TikTok, X, Reddit, Vimeo, or SoundCloud.",
+    "missingPath": "Paste the direct link to a video, short, reel, or track.",
+    "invalidTrim": "Use MM:SS or HH:MM:SS for trim start/end.",
+    "invalidTrimOrder": "End time must be greater than start time.",
     "badDownloadUrl": "Invalid download link returned by the server.",
     "badLocalDownloadUrl": "Invalid download link in local mode.",
     "untrustedDownloadUrl": "Untrusted download link blocked for security.",

@@ -40,3 +40,8 @@ output "client_config_b64" {
   }))
   sensitive = true
 }
+
+output "github_updater_role_arn" {
+  description = "ARN da role IAM OIDC para configurar em AWS_UPDATER_ROLE_ARN nas Variables do GitHub Actions."
+  value       = var.github_repo != "" ? aws_iam_role.github_updater[0].arn : null
+}
