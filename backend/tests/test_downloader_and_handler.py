@@ -158,6 +158,33 @@ class TestValidation(unittest.TestCase):
         )
         self.assertIn("config/cookies.txt", msg)
 
+    def test_classify_error_message_format_unavailable(self) -> None:
+        msg = downloader.classify_error_message(
+            RuntimeError(
+                "[youtube] iqG4sYh-Lcc: Requested format is not available. "
+                "Use --list-formats for a list of available formats"
+            )
+        )
+        self.assertIn("formatos", msg)
+        self.assertNotIn("removido", msg)
+
+    def test_mp4_format_selector_prioritizes_h264_aac(self) -> None:
+        best_sel = downloader._build_mp4_format_selector("best")
+        self.assertTrue(
+            best_sel.startswith("bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a][acodec^=mp4a]/")
+        )
+        self.assertIn("/bestvideo[ext=mp4]+bestaudio[ext=m4a]/", best_sel)
+        self.assertTrue(best_sel.endswith("/best"))
+
+        q720_sel = downloader._build_mp4_format_selector("720")
+        self.assertTrue(
+            q720_sel.startswith(
+                "bestvideo[ext=mp4][vcodec^=avc1][height<=720]+bestaudio[ext=m4a][acodec^=mp4a]/"
+            )
+        )
+        self.assertIn("/bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/", q720_sel)
+        self.assertTrue(q720_sel.endswith("/best"))
+
 
 class TestHandler(unittest.TestCase):
     def setUp(self) -> None:

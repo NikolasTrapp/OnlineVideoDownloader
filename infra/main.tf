@@ -82,6 +82,18 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
   }
 }
 
+resource "aws_s3_bucket_cors_configuration" "storage" {
+  bucket = aws_s3_bucket.storage.id
+
+  cors_rule {
+    allowed_origins = var.allowed_origins
+    allowed_methods = ["GET", "HEAD"]
+    allowed_headers = ["*"]
+    expose_headers  = ["Content-Disposition", "Content-Length", "Content-Type"]
+    max_age_seconds = 3600
+  }
+}
+
 # -----------------------------------------------------------------------------
 # ECR Repository + Automatic Docker Build & Push
 # -----------------------------------------------------------------------------

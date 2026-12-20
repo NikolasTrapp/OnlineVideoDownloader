@@ -307,11 +307,44 @@ button,
   background: var(--danger-bg);
 }
 
+.btn-share {
+  padding: 11px 16px;
+  background: var(--accent);
+  color: #fff;
+  white-space: nowrap;
+}
+
+.btn-share:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-share:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .btn-download {
   padding: 11px 16px;
   background: var(--success);
   color: #0b1912;
   white-space: nowrap;
+}
+
+.done-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 520px) {
+  .done-actions {
+    width: 100%;
+  }
+
+  .done-actions .btn-share,
+  .done-actions .btn-download {
+    flex: 1 1 100%;
+  }
 }
 
 .result-area {

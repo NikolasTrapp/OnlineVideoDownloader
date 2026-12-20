@@ -147,9 +147,18 @@ def classify_error_message(exc: Exception) -> str:
             "A plataforma bloqueou o IP do servidor ou exigiu login. "
             "Envie ou atualize um arquivo config/cookies.txt (de conta descartável) no bucket S3."
         )
+    if "requested format is not available" in lower:
+        return (
+            "Não foi possível extrair os formatos deste vídeo "
+            "(tente outra qualidade ou atualize os cookies)."
+        )
     if "private video" in lower or "this video is private" in lower:
         return "Este conteúdo é privado ou indisponível."
-    if "video unavailable" in lower or "not available" in lower:
+    if (
+        "video unavailable" in lower
+        or "this video is not available" in lower
+        or "content isn't available" in lower
+    ):
         return "Vídeo indisponível ou removido."
     if "larger than max-filesize" in lower or "file is larger than" in lower:
         return "O arquivo excede o limite máximo permitido."
@@ -161,10 +170,23 @@ def classify_error_message(exc: Exception) -> str:
 
 
 def _build_mp4_format_selector(quality: str) -> str:
+    # Prioritize H.264 (avc1) + AAC (mp4a) so videos save natively to iOS Photos.
     if quality == "best":
-        return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
+        return (
+            "bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a][acodec^=mp4a]/"
+            "bestvideo[vcodec^=avc1]+bestaudio[acodec^=mp4a]/"
+            "bestvideo[ext=mp4][vcodec^=avc1]+bestaudio/"
+            "best[ext=mp4][vcodec^=avc1]/"
+            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/"
+            "bestvideo+bestaudio/"
+            "best[ext=mp4]/best"
+        )
     height = int(quality)
     return (
+        f"bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]/"
+        f"bestvideo[vcodec^=avc1][height<={height}]+bestaudio[acodec^=mp4a]/"
+        f"bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio/"
+        f"best[ext=mp4][vcodec^=avc1][height<={height}]/"
         f"bestvideo[ext=mp4][height<={height}]+bestaudio[ext=m4a]/"
         f"bestvideo[height<={height}]+bestaudio/"
         f"best[ext=mp4][height<={height}]/best[height<={height}]/best"
@@ -221,9 +243,10 @@ def download_media(
     ydl_opts: dict[str, Any] = {
         "outtmpl": str(target_dir / "output.%(ext)s"),
         "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
+        "quiet": False,
+        "no_warnings": False,
         "noprogress": True,
+        "cachedir": str(target_dir / ".yt-dlp-cache"),
         "max_filesize": max_filesize_mb * 1024 * 1024,
         "match_filter": _duration_filter(max_duration_sec),
         "socket_timeout": 30,

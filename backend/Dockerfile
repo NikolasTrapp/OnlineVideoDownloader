@@ -2,10 +2,27 @@ FROM public.ecr.aws/lambda/python:3.12
 
 ARG TARGETARCH
 
-# Install minimal runtime tools (nodejs helps yt-dlp solve YouTube JS challenges)
-RUN dnf install -y tar xz nodejs && \
+# Install minimal runtime tools
+RUN dnf install -y tar xz && \
     dnf clean all && \
     rm -rf /var/cache/dnf
+
+# Install Deno (default JS runtime automatically detected by yt-dlp for YouTube EJS challenges)
+RUN set -eux; \
+    case "${TARGETARCH:-arm64}" in \
+      arm64) DENO_ARCH="aarch64" ;; \
+      amd64) DENO_ARCH="x86_64" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/denoland/deno/releases/latest/download/deno-${DENO_ARCH}-unknown-linux-gnu.zip" -o /tmp/deno.zip; \
+    python3 -m zipfile -e /tmp/deno.zip /tmp/deno; \
+    install -m 0755 /tmp/deno/deno /usr/local/bin/deno; \
+    rm -rf /tmp/deno /tmp/deno.zip; \
+    /usr/local/bin/deno --version
+
+# AWS Lambda filesystem is read-only outside /tmp
+ENV DENO_DIR=/tmp/deno
+ENV XDG_CACHE_HOME=/tmp/.cache
 
 # Install static ffmpeg/ffprobe matching the build target architecture
 RUN set -eux; \
