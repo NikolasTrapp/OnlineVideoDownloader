@@ -106,6 +106,7 @@
   "modal": {
     "title": "Conexão privada",
     "subtitle": "Salvo apenas neste navegador. Nunca enviado ao GitHub.",
+    "howToGetToken": "Como obter seu próprio token ↗",
     "close": "Fechar",
     "codeLabel": "Atalho: colar código de configuração",
     "codeHint": "Cole a saída de terraform output -raw client_config_b64.",

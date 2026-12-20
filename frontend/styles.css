@@ -669,6 +669,27 @@ body {
   margin: 3px 0 0;
 }
 
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--terra-soft);
+  border: 1px solid rgba(212, 82, 42, 0.28);
+  color: var(--terra);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.guide-link:hover {
+  background: rgba(212, 82, 42, 0.17);
+  border-color: var(--terra);
+}
+
 .modal-section {
   display: flex;
   flex-direction: column;
