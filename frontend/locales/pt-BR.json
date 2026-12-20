@@ -145,7 +145,9 @@
     "use": "Usar"
   },
   "footer": {
-    "text": "Privado por design — credenciais e histórico ficam somente no localStorage deste dispositivo."
+    "text": "Privado por design — credenciais e histórico ficam somente no localStorage deste dispositivo.",
+    "builtBy": "Feito por",
+    "source": "Open Source"
   },
   "modal": {
     "title": "Conexão privada",

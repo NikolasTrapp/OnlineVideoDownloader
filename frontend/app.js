@@ -226,7 +226,7 @@
     localStorage.setItem(LANG_KEY, safeLang);
 
     try {
-      const resp = await fetch(`locales/${safeLang}.json?v=8`);
+      const resp = await fetch(`locales/${safeLang}.json?v=9`);
       if (!resp.ok) throw new Error("locale load failed");
       dict = await resp.json();
     } catch {

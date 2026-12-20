@@ -715,6 +715,27 @@ body {
   line-height: 1.5;
 }
 
+.credits {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin: -14px 0 0;
+  line-height: 1.5;
+}
+
+.credits a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.credits a:hover {
+  color: var(--terra);
+  border-color: var(--terra);
+}
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
