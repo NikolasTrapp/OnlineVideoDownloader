@@ -1,0 +1,133 @@
+{
+  "meta": {
+    "title": "Downloader."
+  },
+  "header": {
+    "logo": "Downloader.",
+    "status": {
+      "unconfigured": "Configurar",
+      "local": "Local",
+      "aws": "Conectado · AWS"
+    }
+  },
+  "hero": {
+    "line1": "Salve o que ",
+    "em": "importa",
+    "line2": "sem ruído.",
+    "subtitle": "Cole um link do YouTube ou Instagram. Sem anúncios, sem popups, direto para a sua Fototeca."
+  },
+  "input": {
+    "placeholder": "Cole seu link aqui…",
+    "paste": "Colar",
+    "clear": "Limpar link"
+  },
+  "preview": {
+    "ytVideo": "YouTube · Vídeo",
+    "ytShorts": "YouTube · Shorts",
+    "ytMusic": "YouTube · Music",
+    "ytLive": "YouTube · Live",
+    "igReel": "Instagram · Reel",
+    "igPost": "Instagram · Post",
+    "igStory": "Instagram · Story",
+    "igMedia": "Instagram · Mídia",
+    "readyVideo": "Vídeo pronto para captura",
+    "readyAudio": "Áudio pronto para extrair",
+    "videoSub": "{quality} · H.264 + AAC · Compatível com Fototeca",
+    "audioSub": "MP3 · 192 kbps · Stereo"
+  },
+  "format": {
+    "mp4": "MP4 Vídeo",
+    "mp3": "MP3 Áudio"
+  },
+  "quality": {
+    "best": "Max",
+    "1080": "1080p",
+    "720": "720p",
+    "480": "480p"
+  },
+  "cta": {
+    "downloadVideo": "Preparar vídeo",
+    "extractMp3": "Extrair áudio",
+    "sending": "Enviando · {time}",
+    "queued": "Na fila · {time}",
+    "downloading": "Capturando · {time}",
+    "preparingPhotos": "Preparando para Fototeca…",
+    "preparingAudio": "Preparando áudio…",
+    "preparingFile": "Preparando arquivo…",
+    "savePhotos": "Salvar na Fototeca",
+    "shareVideo": "Compartilhar vídeo",
+    "shareAudio": "Compartilhar áudio",
+    "saveFile": "Salvar arquivo",
+    "retryPhotos": "Toque novamente para salvar na Fototeca",
+    "retryVideo": "Toque novamente para compartilhar vídeo",
+    "retryAudio": "Toque novamente para compartilhar"
+  },
+  "done": {
+    "eyebrow": "Pronto"
+  },
+  "hints": {
+    "tooLarge": "Arquivo acima de 150 MB: use 'Salvar arquivo' e compartilhe pelo app Arquivos.",
+    "preloadFailed": "Não foi possível pré-carregar automaticamente. Toque no botão para tentar novamente ou use 'Salvar arquivo'.",
+    "retryTap": "Arquivo carregado! Toque mais uma vez para abrir o menu de compartilhamento.",
+    "unsupportedShare": "Este navegador não permite compartilhar este arquivo. Use 'Salvar arquivo'.",
+    "shareError": "Não foi possível preparar o compartilhamento (verifique o CORS do S3 com 'make tf-apply') ou use 'Salvar arquivo'."
+  },
+  "errors": {
+    "invalidUrl": "Link inválido. Verifique se copiou o endereço completo.",
+    "emptyUrl": "Cole um link do YouTube ou Instagram.",
+    "scheme": "Apenas links http/https são suportados.",
+    "unsupportedHost": "Apenas links do YouTube e Instagram são suportados.",
+    "missingPath": "Informe o link direto de um vídeo, short ou reel.",
+    "badDownloadUrl": "Link de download inválido retornado pelo servidor.",
+    "badLocalDownloadUrl": "Link de download inválido no modo local.",
+    "untrustedDownloadUrl": "Link de download não confiável bloqueado por segurança.",
+    "forbidden": "Acesso negado (403). Verifique suas credenciais AWS nas configurações.",
+    "throttled": "Muitas requisições em pouco tempo (429). Aguarde alguns segundos e tente novamente.",
+    "apiStatus": "Erro na API ({status}).",
+    "invalidResponse": "Resposta inválida do servidor.",
+    "jobFailed": "Falha ao processar o vídeo.",
+    "timeout": "Tempo limite excedido aguardando o processamento.",
+    "unexpected": "Erro inesperado.",
+    "configRequired": "Configure sua conexão AWS (ou modo local) primeiro.",
+    "apiProtocol": "A API URL precisa começar com https:// ou http://.",
+    "emptyCode": "Cole o código base64 primeiro.",
+    "invalidCode": "Código de configuração inválido.",
+    "missingFields": "Preencha API URL, Região, Access Key ID e Secret Access Key.",
+    "invalidConfig": "Configuração inválida."
+  },
+  "history": {
+    "title": "Recentes neste dispositivo",
+    "clear": "Limpar",
+    "use": "Usar"
+  },
+  "footer": {
+    "text": "Privado por design — credenciais e histórico ficam somente no localStorage deste dispositivo."
+  },
+  "modal": {
+    "title": "Conexão privada",
+    "subtitle": "Salvo apenas neste navegador. Nunca enviado ao GitHub.",
+    "close": "Fechar",
+    "codeLabel": "Atalho: colar código de configuração",
+    "codeHint": "Cole a saída de terraform output -raw client_config_b64.",
+    "applyCode": "Aplicar código",
+    "divider": "ou preencha manualmente",
+    "apiUrl": "API URL",
+    "region": "Região AWS",
+    "accessKey": "Access Key ID",
+    "secretKey": "Secret Access Key",
+    "useLocal": "Usar local (:8080)",
+    "clear": "Limpar",
+    "save": "Salvar",
+    "codeApplied": "Código aplicado! Clique em 'Salvar' para gravar.",
+    "localSaved": "Modo local salvo (http://localhost:8080).",
+    "cleared": "Credenciais removidas deste navegador."
+  },
+  "toast": {
+    "pasted": "Colado da área de transferência",
+    "emptyClipboard": "Área de transferência vazia.",
+    "useShortcut": "Use Ctrl/Cmd + V para colar.",
+    "saved": "Conexão salva neste dispositivo",
+    "historyCleared": "Histórico limpo",
+    "loaded": "Link carregado"
+  }
+}

@@ -3,13 +3,14 @@
 
   const STORAGE_KEY = "ovd_config_v1";
   const HISTORY_KEY = "ovd_history_v1";
-  const THEME_KEY = "ovd_theme_v1";
+  const LANG_KEY = "ovd_lang_v1";
+  const SUPPORTED_LANGS = ["en", "pt-BR"];
+  const DEFAULT_LANG = "en";
   const MAX_HISTORY_ITEMS = 5;
   const POLL_INTERVAL_MS = 2000;
   const MAX_POLL_TIME_MS = 6 * 60 * 1000;
   const MAX_SHARE_FILE_BYTES = 150 * 1024 * 1024;
   const MAX_PRELOAD_SHARE_BYTES = 100 * 1024 * 1024;
-
   const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
   const ALLOWED_HOSTNAMES = new Set([
@@ -27,11 +28,9 @@
   const $ = (id) => document.getElementById(id);
 
   const els = {
-    statusBadge: $("statusBadge"),
-    statusText: $("statusText"),
-    themeToggleBtn: $("themeToggleBtn"),
     openConfigBtn: $("openConfigBtn"),
     closeConfigBtn: $("closeConfigBtn"),
+    statusText: $("statusText"),
     configModal: $("configModal"),
     configCodeInput: $("configCodeInput"),
     pasteCodeBtn: $("pasteCodeBtn"),
@@ -46,53 +45,128 @@
     clearConfigBtn: $("clearConfigBtn"),
     downloadForm: $("downloadForm"),
     urlInput: $("urlInput"),
-    pasteUrlBtn: $("pasteUrlBtn"),
     clearUrlBtn: $("clearUrlBtn"),
-    platformPill: $("platformPill"),
-    urlPreviewCard: $("urlPreviewCard"),
+    pasteUrlBtn: $("pasteUrlBtn"),
+    folio: $("folio"),
     previewThumb: $("previewThumb"),
-    previewFallback: $("previewFallback"),
-    previewType: $("previewType"),
-    previewLabel: $("previewLabel"),
-    previewHost: $("previewHost"),
-    formatSegmented: $("formatSegmented"),
-    qualityGroup: $("qualityGroup"),
-    audioSpecBadge: $("audioSpecBadge"),
-    submitBtn: $("submitBtn"),
-    submitBtnText: $("submitBtnText"),
-    resultArea: $("resultArea"),
-    progressState: $("progressState"),
-    progressTitle: $("progressTitle"),
-    progressDetail: $("progressDetail"),
-    elapsedTimer: $("elapsedTimer"),
-    pipeQueue: $("pipeQueue"),
-    pipeProcess: $("pipeProcess"),
-    pipeReady: $("pipeReady"),
-    pipeLine1: $("pipeLine1"),
-    pipeLine2: $("pipeLine2"),
-    errorState: $("errorState"),
-    errorMessage: $("errorMessage"),
-    doneState: $("doneState"),
-    doneTitle: $("doneTitle"),
+    frameArt: $("frameArt"),
+    frameType: $("frameType"),
+    frameTitle: $("frameTitle"),
+    frameSub: $("frameSub"),
     doneMetaChips: $("doneMetaChips"),
+    controlsRow: $("controlsRow"),
+    qualityGroup: $("qualityGroup"),
+    errorBanner: $("errorBanner"),
     shareHint: $("shareHint"),
+    submitBtn: $("submitBtn"),
+    liquidFill: $("liquidFill"),
+    submitLabel: $("submitLabel"),
     shareBtn: $("shareBtn"),
     shareBtnText: $("shareBtnText"),
     downloadLink: $("downloadLink"),
     historySection: $("historySection"),
     historyList: $("historyList"),
     clearHistoryBtn: $("clearHistoryBtn"),
-    fxCanvas: $("fxCanvas"),
     toast: $("toast"),
   };
 
+  let currentLang = DEFAULT_LANG;
+  let dict = {};
   let selectedQuality = "720";
   let activePollAbort = null;
   let activePreloadAbort = null;
   let currentDoneJob = null;
   let cachedShareFile = null;
-  let elapsedTimerId = null;
+  let progressTimerId = null;
   let toastTimerId = null;
+  let uiState = "idle"; // idle | working | done | error
+
+  // --- Minimal Fallback (used only if locale JSON cannot load, e.g. file://) ---
+  const FALLBACK_EN = {
+    "meta.title": "Downloader.",
+    "header.status.unconfigured": "Configure",
+    "header.status.local": "Local",
+    "header.status.aws": "Connected · AWS",
+    "cta.downloadVideo": "Prepare video",
+    "cta.extractMp3": "Extract audio",
+    "cta.savePhotos": "Save to Photos",
+    "cta.shareVideo": "Share video",
+    "cta.shareAudio": "Share audio",
+    "cta.saveFile": "Save file",
+  };
+
+  // --- i18n ---
+  function lookupKey(obj, path) {
+    const parts = path.split(".");
+    let cur = obj;
+    for (const p of parts) {
+      if (cur && Object.prototype.hasOwnProperty.call(cur, p)) {
+        cur = cur[p];
+      } else {
+        return undefined;
+      }
+    }
+    return typeof cur === "string" ? cur : undefined;
+  }
+
+  function t(key, vars) {
+    let text = lookupKey(dict, key);
+    if (text === undefined) {
+      text = FALLBACK_EN[key] || key;
+    }
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        text = text.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return text;
+  }
+
+  function applyTranslations() {
+    document.documentElement.lang = currentLang;
+    document.title = t("meta.title");
+
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      el.textContent = t(key);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    els.clearUrlBtn.setAttribute("aria-label", t("input.clear"));
+    els.closeConfigBtn.setAttribute("aria-label", t("modal.close"));
+
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      const active = btn.dataset.lang === currentLang;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    updateBadge(loadConfig());
+    syncFormatUI();
+    if (uiState === "done" && currentDoneJob) {
+      els.frameType.textContent = t("done.eyebrow");
+      els.shareBtnText.textContent = getShareLabel(currentDoneJob);
+    } else {
+      updatePreview();
+    }
+    renderHistory();
+  }
+
+  async function loadLanguage(lang) {
+    const safeLang = SUPPORTED_LANGS.includes(lang) ? lang : DEFAULT_LANG;
+    currentLang = safeLang;
+    localStorage.setItem(LANG_KEY, safeLang);
+
+    try {
+      const resp = await fetch(`locales/${safeLang}.json?v=3`);
+      if (!resp.ok) throw new Error("locale load failed");
+      dict = await resp.json();
+    } catch {
+      dict = {};
+    }
+    applyTranslations();
+  }
 
   // --- Environment Helpers ---
   function isIOS() {
@@ -110,23 +184,16 @@
     );
   }
 
-  function prefersReducedMotion() {
-    return (
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
+  function getSelectedFormat() {
+    const checked = document.querySelector('input[name="format"]:checked');
+    return checked ? checked.value : "mp4";
   }
 
   function getShareLabel(job) {
     if (job && job.format === "mp3") {
-      return "Compartilhar áudio";
+      return t("cta.shareAudio");
     }
-    return isIOS() ? "Salvar na Fototeca" : "Compartilhar vídeo";
-  }
-
-  function setShareHint(msg) {
-    els.shareHint.textContent = msg || "";
-    els.shareHint.hidden = !msg;
+    return isIOS() ? t("cta.savePhotos") : t("cta.shareVideo");
   }
 
   function showToast(msg) {
@@ -138,24 +205,14 @@
     }, 2400);
   }
 
-  // --- Theme ---
-  function applyTheme(theme) {
-    if (theme === "light" || theme === "dark") {
-      document.documentElement.setAttribute("data-theme", theme);
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
+  function setError(msg) {
+    els.errorBanner.textContent = msg || "";
+    els.errorBanner.hidden = !msg;
   }
 
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme");
-    const systemLight =
-      window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: light)").matches;
-    const isLightNow = current ? current === "light" : systemLight;
-    const next = isLightNow ? "dark" : "light";
-    localStorage.setItem(THEME_KEY, next);
-    applyTheme(next);
+  function setShareHint(msg) {
+    els.shareHint.textContent = msg || "";
+    els.shareHint.hidden = !msg;
   }
 
   // --- Config Storage ---
@@ -198,16 +255,15 @@
   }
 
   function updateBadge(cfg) {
-    els.statusBadge.className = "badge";
+    els.openConfigBtn.classList.remove("is-aws", "is-local");
     if (!isConfigReady(cfg)) {
-      els.statusText.textContent = "Não configurado";
-      els.statusBadge.classList.add("badge-unconfigured");
+      els.statusText.textContent = t("header.status.unconfigured");
     } else if (isLocalMode(cfg)) {
-      els.statusText.textContent = "Modo local";
-      els.statusBadge.classList.add("badge-local");
+      els.statusText.textContent = t("header.status.local");
+      els.openConfigBtn.classList.add("is-local");
     } else {
-      els.statusText.textContent = "Conectado · AWS";
-      els.statusBadge.classList.add("badge-aws");
+      els.statusText.textContent = t("header.status.aws");
+      els.openConfigBtn.classList.add("is-aws");
     }
   }
 
@@ -237,7 +293,7 @@
     const trimmed = String(raw || "").trim().replace(/\/+$/, "");
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error("A API URL precisa começar com https:// ou http://.");
+      throw new Error(t("errors.apiProtocol"));
     }
     return trimmed;
   }
@@ -245,23 +301,23 @@
   function validateMediaUrl(raw) {
     const trimmed = String(raw || "").trim();
     if (!trimmed) {
-      throw new Error("Cole um link do YouTube ou Instagram.");
+      throw new Error(t("errors.emptyUrl"));
     }
     let parsed;
     try {
       parsed = new URL(trimmed);
     } catch {
-      throw new Error("Link inválido. Verifique se copiou o endereço completo.");
+      throw new Error(t("errors.invalidUrl"));
     }
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error("Apenas links http/https são suportados.");
+      throw new Error(t("errors.scheme"));
     }
     const hostname = parsed.hostname.toLowerCase();
     if (!ALLOWED_HOSTNAMES.has(hostname)) {
-      throw new Error("Apenas links do YouTube e Instagram são suportados.");
+      throw new Error(t("errors.unsupportedHost"));
     }
     if (!parsed.pathname || parsed.pathname === "/") {
-      throw new Error("Informe o link direto de um vídeo, short ou reel.");
+      throw new Error(t("errors.missingPath"));
     }
     return trimmed;
   }
@@ -271,7 +327,7 @@
     try {
       parsed = new URL(String(rawUrl || ""));
     } catch {
-      throw new Error("Link de download inválido retornado pelo servidor.");
+      throw new Error(t("errors.badDownloadUrl"));
     }
 
     const hostname = parsed.hostname.toLowerCase();
@@ -282,16 +338,16 @@
       ) {
         return parsed.toString();
       }
-      throw new Error("Link de download inválido no modo local.");
+      throw new Error(t("errors.badLocalDownloadUrl"));
     }
 
     if (parsed.protocol === "https:" && hostname.endsWith(".amazonaws.com")) {
       return parsed.toString();
     }
-    throw new Error("Link de download não confiável bloqueado por segurança.");
+    throw new Error(t("errors.untrustedDownloadUrl"));
   }
 
-  // --- Instant URL Preview ---
+  // --- Preview ---
   function parseMediaPreview(raw) {
     const trimmed = String(raw || "").trim();
     if (!trimmed) return null;
@@ -310,7 +366,7 @@
 
     if (host.includes("youtu")) {
       let videoId = null;
-      let subtype = "YouTube · Vídeo";
+      let typeKey = "preview.ytVideo";
       const parts = parsed.pathname.split("/").filter(Boolean);
 
       if (host.includes("youtu.be") && parts[0]) {
@@ -319,56 +375,61 @@
         videoId = parsed.searchParams.get("v");
       } else if (parts[0] === "shorts" && parts[1]) {
         videoId = parts[1];
-        subtype = "YouTube · Shorts";
+        typeKey = "preview.ytShorts";
       } else if (parts[0] === "embed" && parts[1]) {
         videoId = parts[1];
       } else if (parts[0] === "live" && parts[1]) {
         videoId = parts[1];
-        subtype = "YouTube · Live";
+        typeKey = "preview.ytLive";
       }
-
       if (host === "music.youtube.com") {
-        subtype = "YouTube · Music";
+        typeKey = "preview.ytMusic";
       }
 
       const validId = videoId && YT_ID_RE.test(videoId) ? videoId : null;
       return {
         platform: "youtube",
-        pill: host === "music.youtube.com" ? "YouTube Music" : "YouTube",
-        subtype,
-        label: validId ? `ID: ${validId}` : "Link pronto para processar",
-        host,
+        monogram: "YT",
+        typeKey,
         thumbUrl: validId ? `https://i.ytimg.com/vi/${validId}/hqdefault.jpg` : null,
-        videoId: validId,
       };
     }
 
     if (host.includes("instagram.com")) {
       const parts = parsed.pathname.split("/").filter(Boolean);
-      let subtype = "Instagram · Mídia";
-      let code = null;
+      let typeKey = "preview.igMedia";
       if ((parts[0] === "reel" || parts[0] === "reels") && parts[1]) {
-        subtype = "Instagram · Reel";
-        code = parts[1];
+        typeKey = "preview.igReel";
       } else if (parts[0] === "p" && parts[1]) {
-        subtype = "Instagram · Post";
-        code = parts[1];
+        typeKey = "preview.igPost";
       } else if (parts[0] === "stories" && parts[1]) {
-        subtype = "Instagram · Story";
-        code = parts[1];
+        typeKey = "preview.igStory";
       }
       return {
         platform: "instagram",
-        pill: "Instagram",
-        subtype,
-        label: code ? `Código: ${code}` : "Link pronto para processar",
-        host,
+        monogram: "IG",
+        typeKey,
         thumbUrl: null,
-        videoId: code,
       };
     }
 
     return null;
+  }
+
+  function resetToIdleButtons() {
+    uiState = "idle";
+    els.submitBtn.hidden = false;
+    els.submitBtn.disabled = false;
+    els.submitBtn.classList.remove("is-done");
+    els.liquidFill.style.width = "0%";
+    els.shareBtn.hidden = true;
+    els.downloadLink.hidden = true;
+    els.doneMetaChips.hidden = true;
+    els.frameType.classList.remove("is-done");
+    els.controlsRow.hidden = false;
+    setError("");
+    setShareHint("");
+    syncFormatUI();
   }
 
   function updatePreview() {
@@ -377,38 +438,39 @@
     const preview = parseMediaPreview(raw);
 
     if (!preview) {
-      document.body.dataset.platform = "default";
-      els.platformPill.hidden = true;
-      els.urlPreviewCard.hidden = true;
-      els.previewThumb.hidden = true;
+      if (uiState === "idle") {
+        els.folio.hidden = true;
+      }
       return;
     }
 
-    document.body.dataset.platform = preview.platform;
-    els.platformPill.textContent = preview.pill;
-    els.platformPill.hidden = false;
-    els.previewType.textContent = preview.subtype;
-    els.previewLabel.textContent = preview.label;
-    els.previewHost.textContent = preview.host;
+    els.folio.hidden = false;
+    const fmt = getSelectedFormat();
+    els.frameType.textContent = t(preview.typeKey);
+    els.frameType.classList.remove("is-done");
+    els.frameTitle.textContent = fmt === "mp3" ? t("preview.readyAudio") : t("preview.readyVideo");
+    els.frameSub.hidden = false;
+    els.frameSub.textContent =
+      fmt === "mp3"
+        ? t("preview.audioSub")
+        : t("preview.videoSub", { quality: t(`quality.${selectedQuality}`) });
 
     if (preview.thumbUrl) {
       els.previewThumb.src = preview.thumbUrl;
       els.previewThumb.hidden = false;
-      els.previewFallback.hidden = true;
+      els.frameArt.hidden = true;
     } else {
       els.previewThumb.removeAttribute("src");
       els.previewThumb.hidden = true;
-      els.previewFallback.hidden = false;
+      els.frameArt.hidden = false;
+      els.frameArt.textContent = preview.monogram;
+      els.frameArt.classList.toggle("is-ig", preview.platform === "instagram");
     }
-
-    els.urlPreviewCard.hidden = false;
   }
 
   // --- Formatting Helpers ---
   function formatBytes(bytes) {
-    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) {
-      return "";
-    }
+    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return "";
     const units = ["B", "KB", "MB", "GB"];
     let value = bytes;
     let idx = 0;
@@ -420,9 +482,7 @@
   }
 
   function formatDuration(seconds) {
-    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
-      return "";
-    }
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return "";
     const s = Math.floor(seconds);
     const hrs = Math.floor(s / 3600);
     const mins = Math.floor((s % 3600) / 60);
@@ -435,116 +495,50 @@
 
   function formatElapsed(ms) {
     const total = Math.max(0, Math.floor(ms / 1000));
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   }
 
-  // --- Live Pipeline & Timer ---
-  function startElapsedTimer(startMs) {
-    stopElapsedTimer();
-    els.elapsedTimer.textContent = "00:00";
-    elapsedTimerId = setInterval(() => {
-      els.elapsedTimer.textContent = formatElapsed(Date.now() - startMs);
+  function startLiquidTimer(startMs, getStageKey) {
+    stopLiquidTimer();
+    let pct = 12;
+    els.liquidFill.style.width = `${pct}%`;
+    els.submitLabel.textContent = t(getStageKey(), { time: "00:00" });
+
+    progressTimerId = setInterval(() => {
+      pct = Math.min(90, pct + (pct < 55 ? 6 : 2));
+      els.liquidFill.style.width = `${pct}%`;
+      els.submitLabel.textContent = t(getStageKey(), {
+        time: formatElapsed(Date.now() - startMs),
+      });
     }, 1000);
   }
 
-  function stopElapsedTimer() {
-    if (elapsedTimerId) {
-      clearInterval(elapsedTimerId);
-      elapsedTimerId = null;
+  function stopLiquidTimer() {
+    if (progressTimerId) {
+      clearInterval(progressTimerId);
+      progressTimerId = null;
     }
   }
 
-  function setPipelineStage(stage) {
-    const steps = [els.pipeQueue, els.pipeProcess, els.pipeReady];
-    steps.forEach((s) => s.classList.remove("is-active", "is-done"));
-    els.pipeLine1.classList.remove("is-filled");
-    els.pipeLine2.classList.remove("is-filled");
-
-    if (stage === "queued") {
-      els.pipeQueue.classList.add("is-active");
-    } else if (stage === "downloading") {
-      els.pipeQueue.classList.add("is-done");
-      els.pipeLine1.classList.add("is-filled");
-      els.pipeProcess.classList.add("is-active");
-    } else if (stage === "done") {
-      els.pipeQueue.classList.add("is-done");
-      els.pipeLine1.classList.add("is-filled");
-      els.pipeProcess.classList.add("is-done");
-      els.pipeLine2.classList.add("is-filled");
-      els.pipeReady.classList.add("is-done");
+  // --- Format & Quality ---
+  function syncFormatUI() {
+    const isMp4 = getSelectedFormat() === "mp4";
+    els.qualityGroup.hidden = !isMp4;
+    if (uiState === "idle") {
+      els.submitLabel.textContent = isMp4 ? t("cta.downloadVideo") : t("cta.extractMp3");
     }
   }
 
-  // --- Subtle Celebration Particles ---
-  function launchCelebration() {
-    if (prefersReducedMotion()) return;
-    const canvas = els.fxCanvas;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const originX = width / 2;
-    const originY = Math.min(height * 0.56, 460);
-    const colors = ["#22d38a", "#5b8cff", "#8b5cf6", "#ff7849", "#f5be4f"];
-    const particles = [];
-
-    for (let i = 0; i < 36; i += 1) {
-      const angle = (Math.PI * 2 * i) / 36 + (Math.random() - 0.5) * 0.35;
-      const speed = 2.6 + Math.random() * 4.8;
-      particles.push({
-        x: originX,
-        y: originY,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 2.2,
-        size: 3 + Math.random() * 4,
-        color: colors[i % colors.length],
-        alpha: 1,
-        gravity: 0.14,
-      });
-    }
-
-    const start = performance.now();
-    function frame(now) {
-      const elapsed = now - start;
-      ctx.clearRect(0, 0, width, height);
-      let alive = false;
-
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += p.gravity;
-        p.vx *= 0.98;
-        p.alpha = Math.max(0, 1 - elapsed / 1200);
-        if (p.alpha > 0.02) {
-          alive = true;
-          ctx.globalAlpha = p.alpha;
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.globalAlpha = 1;
-
-      if (alive && elapsed < 1250) {
-        requestAnimationFrame(frame);
-      } else {
-        ctx.clearRect(0, 0, width, height);
-      }
-    }
-
-    requestAnimationFrame(frame);
+  function setQuality(q) {
+    selectedQuality = ["best", "1080", "720", "480"].includes(q) ? q : "720";
+    document.querySelectorAll(".soft-chip").forEach((chip) => {
+      const active = chip.dataset.quality === selectedQuality;
+      chip.classList.toggle("is-active", active);
+      chip.setAttribute("aria-pressed", String(active));
+    });
   }
 
-  // --- History (localStorage, metadata only) ---
+  // --- History ---
   function loadHistory() {
     try {
       const raw = localStorage.getItem(HISTORY_KEY);
@@ -557,7 +551,9 @@
   }
 
   function pushHistory(entry) {
-    const items = loadHistory().filter((item) => item.url !== entry.url || item.format !== entry.format);
+    const items = loadHistory().filter(
+      (item) => item.url !== entry.url || item.format !== entry.format
+    );
     items.unshift(entry);
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS)));
@@ -572,7 +568,6 @@
     while (els.historyList.firstChild) {
       els.historyList.removeChild(els.historyList.firstChild);
     }
-
     if (!items.length) {
       els.historySection.hidden = true;
       return;
@@ -583,7 +578,7 @@
       row.className = "history-item";
 
       const badge = document.createElement("span");
-      badge.className = "history-badge";
+      badge.className = "history-fmt";
       badge.textContent = String(item.format || "mp4").toUpperCase();
 
       const copy = document.createElement("div");
@@ -591,14 +586,14 @@
 
       const title = document.createElement("span");
       title.className = "history-title";
-      title.textContent = item.title || item.url || "Mídia";
+      title.textContent = item.title || item.url || "Media";
 
       const meta = document.createElement("span");
       meta.className = "history-meta";
       const parts = [];
       if (item.platform) parts.push(item.platform === "instagram" ? "Instagram" : "YouTube");
       if (item.format === "mp4" && item.quality) {
-        parts.push(item.quality === "best" ? "Melhor" : `${item.quality}p`);
+        parts.push(t(`quality.${item.quality}`));
       }
       const sizeStr = formatBytes(item.filesize);
       if (sizeStr) parts.push(sizeStr);
@@ -607,55 +602,33 @@
       copy.appendChild(title);
       copy.appendChild(meta);
 
-      const reuseBtn = document.createElement("button");
-      reuseBtn.type = "button";
-      reuseBtn.className = "btn-chip-inline";
-      reuseBtn.textContent = "Usar";
-      reuseBtn.addEventListener("click", () => {
+      const useBtn = document.createElement("button");
+      useBtn.type = "button";
+      useBtn.className = "mini-btn";
+      useBtn.textContent = t("history.use");
+      useBtn.addEventListener("click", () => {
+        cancelActivePreload();
         els.urlInput.value = item.url || "";
         const targetFmt = item.format === "mp3" ? "mp3" : "mp4";
         const radio = document.querySelector(`input[name="format"][value="${targetFmt}"]`);
-        if (radio) {
-          radio.checked = true;
-          syncFormatUI();
-        }
-        if (targetFmt === "mp4" && item.quality) {
-          setQuality(item.quality);
-        }
+        if (radio) radio.checked = true;
+        if (targetFmt === "mp4" && item.quality) setQuality(item.quality);
+        resetToIdleButtons();
         updatePreview();
         window.scrollTo({ top: 0, behavior: "smooth" });
-        showToast("Link carregado no formulário");
+        showToast(t("toast.loaded"));
       });
 
       row.appendChild(badge);
       row.appendChild(copy);
-      row.appendChild(reuseBtn);
+      row.appendChild(useBtn);
       els.historyList.appendChild(row);
     }
 
     els.historySection.hidden = false;
   }
 
-  // --- Format & Quality UI ---
-  function syncFormatUI() {
-    const selected = document.querySelector('input[name="format"]:checked').value;
-    els.formatSegmented.dataset.active = selected;
-    const isMp4 = selected === "mp4";
-    els.qualityGroup.hidden = !isMp4;
-    els.audioSpecBadge.hidden = isMp4;
-    els.submitBtnText.textContent = isMp4 ? "Baixar vídeo" : "Extrair MP3";
-  }
-
-  function setQuality(q) {
-    selectedQuality = ["best", "1080", "720", "480"].includes(q) ? q : "720";
-    document.querySelectorAll(".quality-chip").forEach((chip) => {
-      const active = chip.dataset.quality === selectedQuality;
-      chip.classList.toggle("is-active", active);
-      chip.setAttribute("aria-pressed", String(active));
-    });
-  }
-
-  // --- Share / Preload Helpers ---
+  // --- Share / Preload ---
   function cancelActivePreload() {
     if (activePreloadAbort) {
       activePreloadAbort.abort();
@@ -665,41 +638,15 @@
 
   async function fetchShareFile(job, signal) {
     const resp = await fetch(job.downloadUrl, { signal });
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const blob = await resp.blob();
-    const filename =
-      job.filename || (job.format === "mp3" ? "audio.mp3" : "video.mp4");
+    const filename = job.filename || (job.format === "mp3" ? "audio.mp3" : "video.mp4");
     const mime = job.format === "mp3" ? "audio/mpeg" : "video/mp4";
     const file = new File([blob], filename, { type: mime });
-
     if (!navigator.canShare({ files: [file] })) {
       throw new Error("UNSUPPORTED_SHARE");
     }
     return file;
-  }
-
-  // --- Result States ---
-  function showProgress(title, detail, stage) {
-    document.body.dataset.state = "working";
-    els.resultArea.hidden = false;
-    els.progressState.hidden = false;
-    els.errorState.hidden = true;
-    els.doneState.hidden = true;
-    els.progressTitle.textContent = title;
-    els.progressDetail.textContent = detail || "";
-    if (stage) setPipelineStage(stage);
-  }
-
-  function showError(message) {
-    stopElapsedTimer();
-    document.body.dataset.state = "error";
-    els.resultArea.hidden = false;
-    els.progressState.hidden = true;
-    els.errorState.hidden = false;
-    els.doneState.hidden = true;
-    els.errorMessage.textContent = message;
   }
 
   function renderMetaChips(job) {
@@ -720,6 +667,21 @@
       chip.textContent = label;
       els.doneMetaChips.appendChild(chip);
     }
+    els.doneMetaChips.hidden = parts.length === 0;
+  }
+
+  function showError(msg) {
+    stopLiquidTimer();
+    uiState = "error";
+    els.folio.hidden = false;
+    els.submitBtn.hidden = false;
+    els.submitBtn.disabled = false;
+    els.liquidFill.style.width = "0%";
+    els.submitLabel.textContent =
+      getSelectedFormat() === "mp4" ? t("cta.downloadVideo") : t("cta.extractMp3");
+    els.shareBtn.hidden = true;
+    els.downloadLink.hidden = true;
+    setError(msg);
   }
 
   function showDone(job, cfg, sourceUrl, selectedFmt, chosenQuality) {
@@ -731,33 +693,33 @@
       return;
     }
 
-    stopElapsedTimer();
-    setPipelineStage("done");
-    document.body.dataset.state = "done";
-
+    stopLiquidTimer();
+    uiState = "done";
     const safeJob = { ...job, downloadUrl: safeDownloadUrl };
-
-    els.resultArea.hidden = false;
-    els.progressState.hidden = true;
-    els.errorState.hidden = true;
-    els.doneState.hidden = false;
 
     cancelActivePreload();
     currentDoneJob = safeJob;
     cachedShareFile = null;
+    setError("");
     setShareHint("");
 
-    els.doneTitle.textContent = safeJob.title || safeJob.filename || "Arquivo pronto";
+    els.folio.hidden = false;
+    els.frameType.textContent = t("done.eyebrow");
+    els.frameType.classList.add("is-done");
+    els.frameTitle.textContent = safeJob.title || safeJob.filename || "Media";
+    els.frameSub.hidden = true;
     renderMetaChips(safeJob);
 
+    els.submitBtn.hidden = true;
     els.downloadLink.href = safeJob.downloadUrl;
     els.downloadLink.setAttribute("download", safeJob.filename || "download");
+    els.downloadLink.hidden = false;
 
     if (sourceUrl) {
       const preview = parseMediaPreview(sourceUrl);
       pushHistory({
         url: sourceUrl,
-        title: safeJob.title || safeJob.filename || "Mídia",
+        title: safeJob.title || safeJob.filename || "Media",
         format: safeJob.format || selectedFmt || "mp4",
         quality: chosenQuality || "720",
         filesize: safeJob.filesize || null,
@@ -779,9 +741,7 @@
         activePreloadAbort = controller;
         els.shareBtn.disabled = true;
         els.shareBtnText.textContent =
-          safeJob.format === "mp3"
-            ? "Preparando áudio…"
-            : "Preparando para Fototeca…";
+          safeJob.format === "mp3" ? t("cta.preparingAudio") : t("cta.preparingPhotos");
 
         fetchShareFile(safeJob, controller.signal)
           .then((file) => {
@@ -795,16 +755,12 @@
             if (currentDoneJob !== safeJob) return;
             if (err && err.message === "UNSUPPORTED_SHARE") {
               els.shareBtn.hidden = true;
-              setShareHint(
-                "Este navegador não permite compartilhar este arquivo. Use 'Salvar arquivo'."
-              );
+              setShareHint(t("hints.unsupportedShare"));
               return;
             }
             els.shareBtnText.textContent = getShareLabel(safeJob);
             els.shareBtn.disabled = false;
-            setShareHint(
-              "Não foi possível pré-carregar automaticamente. Toque no botão para tentar novamente ou use 'Salvar arquivo'."
-            );
+            setShareHint(t("hints.preloadFailed"));
           })
           .finally(() => {
             if (activePreloadAbort === controller) {
@@ -818,15 +774,10 @@
     } else {
       els.shareBtn.hidden = true;
       if (supportsFileShare() && tooLargeForShare) {
-        setShareHint(
-          "Arquivo acima de 150 MB: use 'Salvar arquivo' e compartilhe pelo app Arquivos."
-        );
+        setShareHint(t("hints.tooLarge"));
       }
     }
 
-    launchCelebration();
-
-    // On iOS, skip auto-download so Safari's native popup doesn't block 'Salvar na Fototeca'.
     if (!isIOS()) {
       const autoLink = document.createElement("a");
       autoLink.href = safeJob.downloadUrl;
@@ -839,10 +790,7 @@
   }
 
   async function handleShareClick() {
-    if (!currentDoneJob || !currentDoneJob.downloadUrl) {
-      return;
-    }
-
+    if (!currentDoneJob || !currentDoneJob.downloadUrl) return;
     const job = currentDoneJob;
     const defaultLabel = getShareLabel(job);
     els.shareBtn.disabled = true;
@@ -851,11 +799,10 @@
     try {
       let file = cachedShareFile;
       if (!file) {
-        els.shareBtnText.textContent = "Preparando arquivo…";
+        els.shareBtnText.textContent = t("cta.preparingFile");
         file = await fetchShareFile(job);
         cachedShareFile = file;
       }
-
       els.shareBtnText.textContent = defaultLabel;
       await navigator.share({
         files: [file],
@@ -868,28 +815,22 @@
       }
       if (err && err.name === "NotAllowedError" && cachedShareFile) {
         if (job.format === "mp3") {
-          els.shareBtnText.textContent = "Toque novamente para compartilhar";
+          els.shareBtnText.textContent = t("cta.retryAudio");
         } else {
           els.shareBtnText.textContent = isIOS()
-            ? "Toque novamente para salvar na Fototeca"
-            : "Toque novamente para compartilhar vídeo";
+            ? t("cta.retryPhotos")
+            : t("cta.retryVideo");
         }
-        setShareHint(
-          "Arquivo carregado! Toque mais uma vez para abrir o menu de compartilhamento."
-        );
+        setShareHint(t("hints.retryTap"));
         return;
       }
       if (err && err.message === "UNSUPPORTED_SHARE") {
         els.shareBtn.hidden = true;
-        setShareHint(
-          "Este navegador não permite compartilhar este arquivo. Use 'Salvar arquivo'."
-        );
+        setShareHint(t("hints.unsupportedShare"));
         return;
       }
       els.shareBtnText.textContent = defaultLabel;
-      setShareHint(
-        "Não foi possível preparar o compartilhamento (verifique o CORS do S3 com 'make tf-apply') ou use 'Salvar arquivo'."
-      );
+      setShareHint(t("hints.shareError"));
     } finally {
       els.shareBtn.disabled = false;
     }
@@ -927,16 +868,8 @@
       signal: options.signal,
     });
 
-    if (response.status === 403) {
-      throw new Error(
-        "Acesso negado (403). Verifique suas credenciais AWS em 'Configurar'."
-      );
-    }
-    if (response.status === 429) {
-      throw new Error(
-        "Muitas requisições em pouco tempo (429). Aguarde alguns segundos e tente novamente."
-      );
-    }
+    if (response.status === 403) throw new Error(t("errors.forbidden"));
+    if (response.status === 429) throw new Error(t("errors.throttled"));
 
     let payload = {};
     try {
@@ -946,9 +879,8 @@
     }
 
     if (!response.ok) {
-      throw new Error(payload.error || `Erro na API (${response.status}).`);
+      throw new Error(payload.error || t("errors.apiStatus", { status: response.status }));
     }
-
     return payload;
   }
 
@@ -974,10 +906,7 @@
     const cfg = loadConfig();
     if (!isConfigReady(cfg)) {
       openConfigModal();
-      showConfigFeedback(
-        "Configure sua conexão AWS (ou modo local) para começar.",
-        false
-      );
+      showConfigFeedback(t("errors.configRequired"), false);
       return;
     }
 
@@ -989,28 +918,27 @@
       return;
     }
 
-    const format = document.querySelector('input[name="format"]:checked').value;
+    const format = getSelectedFormat();
     const quality = format === "mp4" ? selectedQuality : "best";
 
-    if (activePollAbort) {
-      activePollAbort.abort();
-    }
+    if (activePollAbort) activePollAbort.abort();
     const controller = new AbortController();
     activePollAbort = controller;
 
     cancelActivePreload();
     currentDoneJob = null;
     cachedShareFile = null;
+    setError("");
     setShareHint("");
+    els.shareBtn.hidden = true;
+    els.downloadLink.hidden = true;
+    els.submitBtn.hidden = false;
     els.submitBtn.disabled = true;
+    uiState = "working";
 
+    let stageKey = "cta.sending";
     const startedAt = Date.now();
-    startElapsedTimer(startedAt);
-    showProgress(
-      "Enviando solicitação…",
-      "Aguardando servidor iniciar o processamento.",
-      "queued"
-    );
+    startLiquidTimer(startedAt, () => stageKey);
 
     try {
       const created = await apiFetch(cfg, "/jobs", {
@@ -1020,9 +948,9 @@
       });
 
       const jobId = created.jobId;
-      if (!jobId) {
-        throw new Error("Resposta inválida do servidor.");
-      }
+      if (!jobId) throw new Error(t("errors.invalidResponse"));
+
+      stageKey = "cta.queued";
 
       while (Date.now() - startedAt < MAX_POLL_TIME_MS) {
         await sleep(POLL_INTERVAL_MS, controller.signal);
@@ -1033,38 +961,28 @@
         });
 
         if (job.status === "queued") {
-          showProgress(
-            "Na fila…",
-            "Preparando ambiente para baixar.",
-            "queued"
-          );
+          stageKey = "cta.queued";
         } else if (job.status === "downloading") {
-          showProgress(
-            "Baixando e convertendo…",
-            format === "mp3"
-              ? "Extraindo áudio em MP3 (192 kbps)."
-              : "Processando vídeo em MP4 (H.264 + AAC).",
-            "downloading"
-          );
+          stageKey = "cta.downloading";
         } else if (job.status === "done") {
           showDone(job, cfg, url, format, quality);
           return;
         } else if (job.status === "error") {
-          throw new Error(job.error || "Falha ao processar o vídeo.");
+          throw new Error(job.error || t("errors.jobFailed"));
         }
       }
 
-      throw new Error("Tempo limite excedido aguardando o processamento.");
+      throw new Error(t("errors.timeout"));
     } catch (err) {
-      if (err && err.name === "AbortError") {
-        return;
-      }
-      showError(err && err.message ? err.message : "Erro inesperado.");
+      if (err && err.name === "AbortError") return;
+      showError(err && err.message ? err.message : t("errors.unexpected"));
     } finally {
       if (activePollAbort === controller) {
-        stopElapsedTimer();
+        stopLiquidTimer();
         activePollAbort = null;
-        els.submitBtn.disabled = false;
+        if (uiState !== "done") {
+          els.submitBtn.disabled = false;
+        }
       }
     }
   }
@@ -1072,7 +990,7 @@
   function applyBase64Config() {
     const raw = els.configCodeInput.value.trim();
     if (!raw) {
-      showConfigFeedback("Cole o código base64 primeiro.", false);
+      showConfigFeedback(t("errors.emptyCode"), false);
       return;
     }
     try {
@@ -1081,48 +999,54 @@
       els.regionInput.value = String(decoded.region || "").trim();
       els.accessKeyInput.value = String(decoded.accessKeyId || "").trim();
       els.secretKeyInput.value = String(decoded.secretAccessKey || "").trim();
-      showConfigFeedback("Código aplicado! Clique em 'Salvar' para gravar.", true);
+      showConfigFeedback(t("modal.codeApplied"), true);
     } catch {
-      showConfigFeedback("Código de configuração inválido.", false);
+      showConfigFeedback(t("errors.invalidCode"), false);
     }
   }
 
   async function pasteInto(inputEl, onDone) {
     if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
-      showToast("Use Ctrl/Cmd + V para colar.");
+      showToast(t("toast.useShortcut"));
       inputEl.focus();
       return;
     }
     try {
       const text = (await navigator.clipboard.readText()).trim();
       if (!text) {
-        showToast("Área de transferência vazia.");
+        showToast(t("toast.emptyClipboard"));
         return;
       }
       inputEl.value = text;
       if (typeof onDone === "function") onDone();
-      showToast("Colado da área de transferência");
+      showToast(t("toast.pasted"));
     } catch {
-      showToast("Permissão negada — use Ctrl/Cmd + V.");
+      showToast(t("toast.useShortcut"));
       inputEl.focus();
     }
   }
 
   // --- Wire Events ---
-  els.themeToggleBtn.addEventListener("click", toggleTheme);
+  document.querySelectorAll(".lang-btn").forEach((btn) => {
+    btn.addEventListener("click", () => loadLanguage(btn.dataset.lang));
+  });
+
   els.openConfigBtn.addEventListener("click", openConfigModal);
   els.closeConfigBtn.addEventListener("click", closeConfigModal);
   els.configModal.addEventListener("click", (e) => {
     if (e.target === els.configModal) closeConfigModal();
   });
-
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !els.configModal.hidden) {
-      closeConfigModal();
-    }
+    if (e.key === "Escape" && !els.configModal.hidden) closeConfigModal();
   });
 
-  els.pasteUrlBtn.addEventListener("click", () => pasteInto(els.urlInput, updatePreview));
+  els.pasteUrlBtn.addEventListener("click", () =>
+    pasteInto(els.urlInput, () => {
+      cancelActivePreload();
+      resetToIdleButtons();
+      updatePreview();
+    })
+  );
   els.pasteCodeBtn.addEventListener("click", () => pasteInto(els.configCodeInput));
   els.applyCodeBtn.addEventListener("click", applyBase64Config);
 
@@ -1132,7 +1056,7 @@
     els.accessKeyInput.value = "";
     els.secretKeyInput.value = "";
     saveConfig({ apiUrl: "http://localhost:8080" });
-    showConfigFeedback("Modo local salvo (http://localhost:8080).", true);
+    showConfigFeedback(t("modal.localSaved"), true);
     setTimeout(closeConfigModal, 350);
   });
 
@@ -1143,7 +1067,7 @@
     els.accessKeyInput.value = "";
     els.secretKeyInput.value = "";
     els.configCodeInput.value = "";
-    showConfigFeedback("Credenciais removidas deste navegador.", true);
+    showConfigFeedback(t("modal.cleared"), true);
   });
 
   els.configForm.addEventListener("submit", (e) => {
@@ -1157,33 +1081,53 @@
         secretAccessKey: els.secretKeyInput.value.trim(),
       };
       if (!isConfigReady(cfg)) {
-        showConfigFeedback(
-          "Preencha API URL, Região, Access Key ID e Secret Access Key.",
-          false
-        );
+        showConfigFeedback(t("errors.missingFields"), false);
         return;
       }
       saveConfig(cfg);
       closeConfigModal();
-      showToast("Conexão salva neste navegador");
+      showToast(t("toast.saved"));
     } catch (err) {
-      showConfigFeedback(err.message || "Configuração inválida.", false);
+      showConfigFeedback(err.message || t("errors.invalidConfig"), false);
     }
   });
 
   document.querySelectorAll('input[name="format"]').forEach((radio) => {
-    radio.addEventListener("change", syncFormatUI);
+    radio.addEventListener("change", () => {
+      cancelActivePreload();
+      resetToIdleButtons();
+      syncFormatUI();
+      updatePreview();
+    });
   });
 
-  document.querySelectorAll(".quality-chip").forEach((chip) => {
-    chip.addEventListener("click", () => setQuality(chip.dataset.quality));
+  document.querySelectorAll(".soft-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      cancelActivePreload();
+      setQuality(chip.dataset.quality);
+      resetToIdleButtons();
+      updatePreview();
+    });
   });
 
-  els.urlInput.addEventListener("input", updatePreview);
-  els.urlInput.addEventListener("paste", () => setTimeout(updatePreview, 0));
+  els.urlInput.addEventListener("input", () => {
+    cancelActivePreload();
+    resetToIdleButtons();
+    updatePreview();
+  });
+
+  els.urlInput.addEventListener("paste", () =>
+    setTimeout(() => {
+      cancelActivePreload();
+      resetToIdleButtons();
+      updatePreview();
+    }, 0)
+  );
 
   els.clearUrlBtn.addEventListener("click", () => {
+    cancelActivePreload();
     els.urlInput.value = "";
+    resetToIdleButtons();
     updatePreview();
     els.urlInput.focus();
   });
@@ -1191,43 +1135,18 @@
   els.clearHistoryBtn.addEventListener("click", () => {
     localStorage.removeItem(HISTORY_KEY);
     renderHistory();
-    showToast("Histórico limpo");
+    showToast(t("toast.historyCleared"));
+  });
+
+  els.previewThumb.addEventListener("error", () => {
+    els.previewThumb.hidden = true;
+    els.frameArt.hidden = false;
   });
 
   els.downloadForm.addEventListener("submit", handleSubmit);
   els.shareBtn.addEventListener("click", handleShareClick);
 
-  // Subtle cursor spotlight on fine-pointer desktops
-  if (
-    window.matchMedia &&
-    window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
-    !prefersReducedMotion()
-  ) {
-    let rafId = null;
-    document.addEventListener(
-      "pointermove",
-      (e) => {
-        if (rafId) return;
-        rafId = requestAnimationFrame(() => {
-          document.documentElement.style.setProperty("--mx", `${e.clientX}px`);
-          document.documentElement.style.setProperty("--my", `${e.clientY}px`);
-          rafId = null;
-        });
-      },
-      { passive: true }
-    );
-  }
-
-  // Global thumbnail error fallback
-  els.previewThumb.addEventListener("error", () => {
-    els.previewThumb.hidden = true;
-    els.previewFallback.hidden = false;
-  });
-
   // Init
-  applyTheme(localStorage.getItem(THEME_KEY));
-  updateBadge(loadConfig());
-  syncFormatUI();
-  setQuality("720");
-  renderHistory();
+  const savedLang = localStorage.getItem(LANG_KEY);
+  loadLanguage(SUPPORTED_LANGS.includes(savedLang) ? savedLang : DEFAULT_LANG);
 })();

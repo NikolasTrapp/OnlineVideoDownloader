@@ -1,0 +1,133 @@
+{
+  "meta": {
+    "title": "Downloader."
+  },
+  "header": {
+    "logo": "Downloader.",
+    "status": {
+      "unconfigured": "Configure",
+      "local": "Local",
+      "aws": "Connected · AWS"
+    }
+  },
+  "hero": {
+    "line1": "Save what ",
+    "em": "matters",
+    "line2": "without the noise.",
+    "subtitle": "Paste a YouTube or Instagram link. No ads, no popups, straight to your library."
+  },
+  "input": {
+    "placeholder": "Paste your link here…",
+    "paste": "Paste",
+    "clear": "Clear link"
+  },
+  "preview": {
+    "ytVideo": "YouTube · Video",
+    "ytShorts": "YouTube · Shorts",
+    "ytMusic": "YouTube · Music",
+    "ytLive": "YouTube · Live",
+    "igReel": "Instagram · Reel",
+    "igPost": "Instagram · Post",
+    "igStory": "Instagram · Story",
+    "igMedia": "Instagram · Media",
+    "readyVideo": "Video ready to capture",
+    "readyAudio": "Audio ready to extract",
+    "videoSub": "{quality} · H.264 + AAC · Photos ready",
+    "audioSub": "MP3 · 192 kbps · Stereo"
+  },
+  "format": {
+    "mp4": "MP4 Video",
+    "mp3": "MP3 Audio"
+  },
+  "quality": {
+    "best": "Max",
+    "1080": "1080p",
+    "720": "720p",
+    "480": "480p"
+  },
+  "cta": {
+    "downloadVideo": "Prepare video",
+    "extractMp3": "Extract audio",
+    "sending": "Sending · {time}",
+    "queued": "Queued · {time}",
+    "downloading": "Capturing · {time}",
+    "preparingPhotos": "Preparing for Photos…",
+    "preparingAudio": "Preparing audio…",
+    "preparingFile": "Preparing file…",
+    "savePhotos": "Save to Photos",
+    "shareVideo": "Share video",
+    "shareAudio": "Share audio",
+    "saveFile": "Save file",
+    "retryPhotos": "Tap again to save to Photos",
+    "retryVideo": "Tap again to share video",
+    "retryAudio": "Tap again to share"
+  },
+  "done": {
+    "eyebrow": "Ready"
+  },
+  "hints": {
+    "tooLarge": "File is over 150 MB: use 'Save file' and share from the Files app.",
+    "preloadFailed": "Could not preload automatically. Tap the button to try again or use 'Save file'.",
+    "retryTap": "File loaded! Tap once more to open the share menu.",
+    "unsupportedShare": "This browser cannot share this file directly. Use 'Save file'.",
+    "shareError": "Could not prepare sharing (check S3 CORS with 'make tf-apply') or use 'Save file'."
+  },
+  "errors": {
+    "invalidUrl": "Invalid link. Check that you copied the full address.",
+    "emptyUrl": "Paste a YouTube or Instagram link.",
+    "scheme": "Only http/https links are supported.",
+    "unsupportedHost": "Only YouTube and Instagram links are supported.",
+    "missingPath": "Paste the direct link to a video, short, or reel.",
+    "badDownloadUrl": "Invalid download link returned by the server.",
+    "badLocalDownloadUrl": "Invalid download link in local mode.",
+    "untrustedDownloadUrl": "Untrusted download link blocked for security.",
+    "forbidden": "Access denied (403). Check your AWS credentials in settings.",
+    "throttled": "Too many requests (429). Wait a few seconds and try again.",
+    "apiStatus": "API error ({status}).",
+    "invalidResponse": "Invalid response from server.",
+    "jobFailed": "Failed to process media.",
+    "timeout": "Timed out waiting for processing.",
+    "unexpected": "Unexpected error.",
+    "configRequired": "Configure your AWS connection (or local mode) first.",
+    "apiProtocol": "API URL must start with https:// or http://.",
+    "emptyCode": "Paste the base64 configuration code first.",
+    "invalidCode": "Invalid configuration code.",
+    "missingFields": "Fill in API URL, Region, Access Key ID, and Secret Access Key.",
+    "invalidConfig": "Invalid configuration."
+  },
+  "history": {
+    "title": "Recent on this device",
+    "clear": "Clear",
+    "use": "Use"
+  },
+  "footer": {
+    "text": "Private by design — credentials and history stay only in this device's localStorage."
+  },
+  "modal": {
+    "title": "Private connection",
+    "subtitle": "Stored only in this browser. Never uploaded to GitHub.",
+    "close": "Close",
+    "codeLabel": "Shortcut: paste config code",
+    "codeHint": "Paste the output of terraform output -raw client_config_b64.",
+    "applyCode": "Apply code",
+    "divider": "or enter manually",
+    "apiUrl": "API URL",
+    "region": "AWS Region",
+    "accessKey": "Access Key ID",
+    "secretKey": "Secret Access Key",
+    "useLocal": "Use local (:8080)",
+    "clear": "Clear",
+    "save": "Save",
+    "codeApplied": "Code applied! Click 'Save' to store it.",
+    "localSaved": "Local mode saved (http://localhost:8080).",
+    "cleared": "Credentials removed from this browser."
+  },
+  "toast": {
+    "pasted": "Pasted from clipboard",
+    "emptyClipboard": "Clipboard is empty.",
+    "useShortcut": "Use Ctrl/Cmd + V to paste.",
+    "saved": "Connection saved on this device",
+    "historyCleared": "History cleared",
+    "loaded": "Link loaded"
+  }
+}

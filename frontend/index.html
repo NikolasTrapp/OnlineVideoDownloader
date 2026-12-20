@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,305 +7,133 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.ytimg.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://*.execute-api.*.amazonaws.com https://*.amazonaws.com http://localhost:* http://127.0.0.1:*;"
   />
-  <meta name="theme-color" content="#07080d" />
+  <meta name="theme-color" content="#faf7f2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Video Downloader — Studio</title>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Downloader.</title>
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
-<body data-platform="default" data-state="idle">
-  <!-- Ambient Aurora + Grid + Cursor Spotlight -->
-  <div class="ambient-bg" aria-hidden="true">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-    <div class="bg-grid"></div>
-    <div class="bg-spotlight"></div>
-  </div>
-
-  <!-- Subtle celebration canvas -->
-  <canvas id="fxCanvas" class="fx-canvas" width="0" height="0" aria-hidden="true"></canvas>
-
-  <div class="container">
-    <header class="header">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12" />
-            <path d="m7 10 5 5 5-5" />
-            <path d="M5 19h14" />
-          </svg>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <span class="logo" data-i18n="header.logo">Downloader.</span>
+      <div class="topbar-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="pt-BR" aria-pressed="false">PT</button>
         </div>
-        <div>
-          <h1>Video Downloader</h1>
-          <p class="subtitle">YouTube &amp; Instagram · MP4 / MP3 · Zero anúncios</p>
-        </div>
-      </div>
-
-      <div class="header-actions">
-        <span id="statusBadge" class="badge badge-unconfigured">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="statusText">Não configurado</span>
-        </span>
-        <button id="themeToggleBtn" type="button" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
-          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-          </svg>
-          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2" /><path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" /><path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
-          </svg>
-        </button>
-        <button id="openConfigBtn" type="button" class="btn-secondary btn-config">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-          <span>Configurar</span>
+        <button id="openConfigBtn" type="button" class="cfg-pill">
+          <span class="cfg-dot" aria-hidden="true"></span>
+          <span id="statusText" data-i18n="header.status.unconfigured">Configure</span>
         </button>
       </div>
     </header>
 
-    <main class="studio-card">
-      <form id="downloadForm" novalidate>
-        <div class="input-header">
-          <label for="urlInput" class="label">Link do vídeo, short ou reel</label>
-          <span id="platformPill" class="platform-pill" hidden></span>
-        </div>
+    <section class="hero">
+      <h1>
+        <span data-i18n="hero.line1">Save what </span><em data-i18n="hero.em">matters</em>,<br />
+        <span data-i18n="hero.line2">without the noise.</span>
+      </h1>
+      <p data-i18n="hero.subtitle">
+        Paste a YouTube or Instagram link. No ads, no popups, straight to your library.
+      </p>
+    </section>
 
-        <div class="url-shell">
-          <span class="url-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-          </span>
-          <input
-            id="urlInput"
-            type="url"
-            inputmode="url"
-            placeholder="Cole um link do YouTube ou Instagram…"
-            autocomplete="off"
-            spellcheck="false"
-            required
-          />
-          <div class="url-actions">
-            <button id="pasteUrlBtn" type="button" class="btn-chip-inline" title="Colar da área de transferência">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-              </svg>
-              <span>Colar</span>
-            </button>
-            <button id="clearUrlBtn" type="button" class="btn-icon-inline" title="Limpar URL" aria-label="Limpar URL" hidden>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 6 6 18" /><path d="m6 6 12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Instant URL Preview -->
-        <div id="urlPreviewCard" class="preview-card" hidden>
-          <div class="preview-media">
-            <img id="previewThumb" alt="Miniatura do vídeo" loading="lazy" hidden />
-            <div id="previewFallback" class="preview-fallback" hidden>
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-              </svg>
-            </div>
-          </div>
-          <div class="preview-info">
-            <span id="previewType" class="preview-type"></span>
-            <strong id="previewLabel" class="preview-label"></strong>
-            <span id="previewHost" class="preview-host"></span>
-          </div>
-          <span class="preview-ready-tag">Pronto</span>
-        </div>
-
-        <!-- Format & Quality Controls -->
-        <div class="controls-stack">
-          <div class="control-block">
-            <span class="label">Formato de saída</span>
-            <div class="segmented" role="radiogroup" aria-label="Formato de saída" data-active="mp4" id="formatSegmented">
-              <span class="segmented-thumb" aria-hidden="true"></span>
-              <label class="segmented-item">
-                <input type="radio" name="format" value="mp4" checked />
-                <span>
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m22 8-6 4 6 4V8Z" />
-                    <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
-                  </svg>
-                  MP4 · Vídeo
-                </span>
-              </label>
-              <label class="segmented-item">
-                <input type="radio" name="format" value="mp3" />
-                <span>
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M9 18V5l12-2v13" />
-                    <circle cx="6" cy="18" r="3" />
-                    <circle cx="18" cy="16" r="3" />
-                  </svg>
-                  MP3 · Áudio
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div class="control-block" id="qualityGroup">
-            <div class="label-row">
-              <span class="label">Qualidade do vídeo</span>
-              <span class="codec-hint">H.264 · AAC</span>
-            </div>
-            <div class="quality-chips" role="radiogroup" aria-label="Qualidade do vídeo">
-              <button type="button" class="quality-chip" data-quality="best" aria-pressed="false">Melhor</button>
-              <button type="button" class="quality-chip" data-quality="1080" aria-pressed="false">1080p</button>
-              <button type="button" class="quality-chip is-active" data-quality="720" aria-pressed="true">720p</button>
-              <button type="button" class="quality-chip" data-quality="480" aria-pressed="false">480p</button>
-            </div>
-          </div>
-
-          <div class="audio-spec-card" id="audioSpecBadge" hidden>
-            <div class="eq-bars" aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-            </div>
-            <div class="audio-spec-copy">
-              <strong>Extração de áudio de alta fidelidade</strong>
-              <span>192 kbps · Stereo · MP3</span>
-            </div>
-          </div>
-        </div>
-
-        <button id="submitBtn" type="submit" class="btn-cta">
-          <span class="btn-cta-gloss" aria-hidden="true"></span>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v12" />
-            <path d="m7 10 5 5 5-5" />
-            <path d="M5 19h14" />
+    <form id="downloadForm" novalidate>
+      <div class="command-shell">
+        <input
+          id="urlInput"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Paste your link here…"
+          data-i18n-placeholder="input.placeholder"
+        />
+        <button id="clearUrlBtn" type="button" class="icon-clear" aria-label="Clear link" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
           </svg>
-          <span id="submitBtnText">Baixar agora</span>
         </button>
-      </form>
+        <button id="pasteUrlBtn" type="button" class="pill-btn" data-i18n="input.paste">Paste</button>
+      </div>
 
-      <!-- Live Result Area -->
-      <section id="resultArea" class="result-area" hidden aria-live="polite">
-        <div id="progressState" class="panel-progress" hidden>
-          <div class="pipeline" aria-hidden="true">
-            <div class="pipe-step" id="pipeQueue">
-              <span class="pipe-dot">1</span>
-              <span class="pipe-label">Fila</span>
-            </div>
-            <div class="pipe-line"><span id="pipeLine1"></span></div>
-            <div class="pipe-step" id="pipeProcess">
-              <span class="pipe-dot">2</span>
-              <span class="pipe-label">Processando</span>
-            </div>
-            <div class="pipe-line"><span id="pipeLine2"></span></div>
-            <div class="pipe-step" id="pipeReady">
-              <span class="pipe-dot">3</span>
-              <span class="pipe-label">Pronto</span>
-            </div>
+      <!-- Expanding Kinetic Stationery Card -->
+      <section id="folio" class="folio" hidden aria-live="polite">
+        <div class="frame">
+          <div class="frame-media">
+            <img id="previewThumb" alt="" loading="lazy" hidden />
+            <div id="frameArt" class="frame-art">YT</div>
           </div>
-
-          <div class="progress-bar-track" aria-hidden="true">
-            <div class="progress-bar-shimmer"></div>
-          </div>
-
-          <div class="progress-copy">
-            <div class="progress-copy-left">
-              <span class="spinner" aria-hidden="true"></span>
-              <div>
-                <strong id="progressTitle">Enviando solicitação…</strong>
-                <p id="progressDetail" class="muted">Aguarde alguns segundos.</p>
-              </div>
-            </div>
-            <span id="elapsedTimer" class="elapsed-timer">00:00</span>
+          <div class="frame-copy">
+            <small id="frameType">YouTube · Video</small>
+            <strong id="frameTitle">Video ready to capture</strong>
+            <span id="frameSub">720p · H.264 + AAC · Photos ready</span>
+            <div id="doneMetaChips" class="meta-chips" hidden></div>
           </div>
         </div>
 
-        <div id="errorState" class="panel-error" hidden>
-          <div class="error-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" x2="12" y1="8" y2="12" />
-              <line x1="12" x2="12.01" y1="16" y2="16" />
-            </svg>
+        <div id="controlsRow" class="soft-controls">
+          <div class="soft-group" role="radiogroup" aria-label="Format">
+            <label class="soft-radio">
+              <input type="radio" name="format" value="mp4" checked />
+              <span data-i18n="format.mp4">MP4 Video</span>
+            </label>
+            <label class="soft-radio">
+              <input type="radio" name="format" value="mp3" />
+              <span data-i18n="format.mp3">MP3 Audio</span>
+            </label>
           </div>
-          <div>
-            <strong>Não foi possível concluir</strong>
-            <p id="errorMessage"></p>
+
+          <div id="qualityGroup" class="soft-group" role="radiogroup" aria-label="Quality">
+            <button type="button" class="soft-chip" data-quality="best" aria-pressed="false" data-i18n="quality.best">Max</button>
+            <button type="button" class="soft-chip" data-quality="1080" aria-pressed="false" data-i18n="quality.1080">1080p</button>
+            <button type="button" class="soft-chip is-active" data-quality="720" aria-pressed="true" data-i18n="quality.720">720p</button>
+            <button type="button" class="soft-chip" data-quality="480" aria-pressed="false" data-i18n="quality.480">480p</button>
           </div>
         </div>
 
-        <div id="doneState" class="panel-done" hidden>
-          <div class="done-top">
-            <div class="done-badge" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-            </div>
-            <div class="done-info">
-              <span class="done-eyebrow">Concluído</span>
-              <strong id="doneTitle">Arquivo pronto</strong>
-              <div id="doneMetaChips" class="meta-chips"></div>
-              <p id="shareHint" class="muted small" hidden></p>
-            </div>
-          </div>
+        <p id="errorBanner" class="error-banner" hidden></p>
+        <p id="shareHint" class="share-hint" hidden></p>
 
-          <div class="done-actions">
-            <button id="shareBtn" type="button" class="btn-share" hidden>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                <polyline points="16 6 12 2 8 6" />
-                <line x1="12" x2="12" y1="2" y2="15" />
-              </svg>
-              <span id="shareBtnText">Salvar na Fototeca</span>
-            </button>
-            <a id="downloadLink" class="btn-download" href="#" download>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" x2="12" y1="15" y2="3" />
-              </svg>
-              <span>Salvar arquivo</span>
-            </a>
-          </div>
+        <div class="cta-row">
+          <button id="submitBtn" type="submit" class="liquid-btn">
+            <span id="liquidFill" class="liquid-fill" aria-hidden="true"></span>
+            <span id="submitLabel" class="liquid-label" data-i18n="cta.downloadVideo">Prepare video</span>
+          </button>
+
+          <button id="shareBtn" type="button" class="liquid-btn is-done" hidden>
+            <span class="liquid-fill" aria-hidden="true"></span>
+            <span id="shareBtnText" class="liquid-label" data-i18n="cta.savePhotos">Save to Photos</span>
+          </button>
+
+          <a id="downloadLink" class="alt-pill" href="#" download hidden data-i18n="cta.saveFile">Save file</a>
         </div>
       </section>
-    </main>
+    </form>
 
-    <!-- Local Recent Downloads History -->
-    <section id="historySection" class="history-card" hidden>
-      <div class="history-header">
-        <h2>Recentes neste dispositivo</h2>
-        <button id="clearHistoryBtn" type="button" class="btn-ghost small">Limpar</button>
+    <section id="historySection" class="history-section" hidden>
+      <div class="history-head">
+        <span data-i18n="history.title">Recent on this device</span>
+        <button id="clearHistoryBtn" type="button" class="history-clear" data-i18n="history.clear">Clear</button>
       </div>
       <div id="historyList" class="history-list"></div>
     </section>
 
-    <footer class="footer">
-      <p>
-        Zero segredos ou endereços de servidor no repositório.
-        Credenciais e histórico ficam somente no <code>localStorage</code> deste dispositivo.
-      </p>
-    </footer>
-  </div>
+    <p class="footnote" data-i18n="footer.text">
+      Private by design — credentials and history stay only in this device's localStorage.
+    </p>
+  </main>
 
   <!-- Configuration Modal -->
   <div id="configModal" class="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
       <div class="modal-header">
         <div>
-          <h2 id="configModalTitle">Configurar conexão</h2>
-          <p class="muted small">Salvo somente localmente neste navegador.</p>
+          <h2 id="configModalTitle" data-i18n="modal.title">Private connection</h2>
+          <p class="muted small" data-i18n="modal.subtitle">Stored only in this browser. Never uploaded to GitHub.</p>
         </div>
-        <button id="closeConfigBtn" type="button" class="btn-icon-inline" aria-label="Fechar">
+        <button id="closeConfigBtn" type="button" class="icon-clear" aria-label="Close">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 6 6 18" /><path d="m6 6 12 12" />
           </svg>
@@ -314,66 +142,48 @@
 
       <div class="modal-section">
         <div class="label-row">
-          <label for="configCodeInput" class="label">Atalho: colar código de configuração</label>
-          <button id="pasteCodeBtn" type="button" class="btn-chip-inline">Colar</button>
+          <label for="configCodeInput" class="label" data-i18n="modal.codeLabel">Shortcut: paste config code</label>
+          <button id="pasteCodeBtn" type="button" class="mini-btn" data-i18n="input.paste">Paste</button>
         </div>
-        <p class="muted small">
-          Cole a saída de <code>terraform output -raw client_config_b64</code>.
-        </p>
-        <div class="inline-action">
-          <textarea
-            id="configCodeInput"
-            rows="2"
-            placeholder="eyJhcGlVcmwiOi..."
-            spellcheck="false"
-          ></textarea>
-          <button id="applyCodeBtn" type="button" class="btn-secondary">Aplicar código</button>
-        </div>
+        <p class="muted small" data-i18n="modal.codeHint">Paste the output of terraform output -raw client_config_b64.</p>
+        <textarea id="configCodeInput" rows="2" placeholder="eyJhcGlVcmwiOi..." spellcheck="false"></textarea>
+        <button id="applyCodeBtn" type="button" class="soft-action" data-i18n="modal.applyCode">Apply code</button>
       </div>
 
-      <div class="divider"><span>ou preencha manualmente</span></div>
+      <div class="divider"><span data-i18n="modal.divider">or enter manually</span></div>
 
       <form id="configForm" novalidate>
         <div class="field">
-          <label for="apiUrlInput" class="label">API URL</label>
-          <input
-            id="apiUrlInput"
-            type="url"
-            placeholder="https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com"
-            autocomplete="off"
-          />
+          <label for="apiUrlInput" class="label" data-i18n="modal.apiUrl">API URL</label>
+          <input id="apiUrlInput" type="url" placeholder="https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com" autocomplete="off" />
         </div>
-
         <div class="field">
-          <label for="regionInput" class="label">Região AWS</label>
+          <label for="regionInput" class="label" data-i18n="modal.region">AWS Region</label>
           <input id="regionInput" type="text" placeholder="us-east-1" autocomplete="off" />
         </div>
-
         <div class="field">
-          <label for="accessKeyInput" class="label">Access Key ID</label>
+          <label for="accessKeyInput" class="label" data-i18n="modal.accessKey">Access Key ID</label>
           <input id="accessKeyInput" type="text" placeholder="AKIA..." autocomplete="off" />
         </div>
-
         <div class="field">
-          <label for="secretKeyInput" class="label">Secret Access Key</label>
+          <label for="secretKeyInput" class="label" data-i18n="modal.secretKey">Secret Access Key</label>
           <input id="secretKeyInput" type="password" placeholder="••••••••" autocomplete="off" />
         </div>
 
         <p id="configFeedback" class="config-feedback" hidden></p>
 
         <div class="modal-actions">
-          <button id="useLocalBtn" type="button" class="btn-secondary">Usar local (:8080)</button>
-          <button id="clearConfigBtn" type="button" class="btn-danger-ghost">Limpar</button>
-          <button type="submit" class="btn-cta btn-cta-sm">Salvar</button>
+          <button id="useLocalBtn" type="button" class="soft-action" data-i18n="modal.useLocal">Use local (:8080)</button>
+          <button id="clearConfigBtn" type="button" class="danger-link" data-i18n="modal.clear">Clear</button>
+          <button type="submit" class="pill-btn" data-i18n="modal.save">Save</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="sigv4.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="sigv4.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
