@@ -54,6 +54,7 @@
   const els = {
     openConfigBtn: $("openConfigBtn"),
     closeConfigBtn: $("closeConfigBtn"),
+    guideLink: $("guideLink"),
     statusText: $("statusText"),
     configModal: $("configModal"),
     configCodeInput: $("configCodeInput"),
@@ -164,6 +165,12 @@
     });
     els.clearUrlBtn.setAttribute("aria-label", t("input.clear"));
     els.closeConfigBtn.setAttribute("aria-label", t("modal.close"));
+    if (els.guideLink) {
+      els.guideLink.href =
+        currentLang === "pt-BR"
+          ? "https://github.com/NikolasTrapp/OnlineVideoDownloader/blob/main/README.pt-BR.md#get-your-own-token"
+          : "https://github.com/NikolasTrapp/OnlineVideoDownloader#get-your-own-token";
+    }
 
     document.querySelectorAll(".lang-btn").forEach((btn) => {
       const active = btn.dataset.lang === currentLang;
@@ -219,7 +226,7 @@
     localStorage.setItem(LANG_KEY, safeLang);
 
     try {
-      const resp = await fetch(`locales/${safeLang}.json?v=7`);
+      const resp = await fetch(`locales/${safeLang}.json?v=8`);
       if (!resp.ok) throw new Error("locale load failed");
       dict = await resp.json();
     } catch {

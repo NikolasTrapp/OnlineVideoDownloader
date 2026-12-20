@@ -1,5 +1,7 @@
 # OnlineVideoDownloader
 
+**English** · [Português (BR)](./README.pt-BR.md)
+
 A minimal, ad-free **video & audio downloader** (MP4 / MP3) supporting **YouTube, Instagram, TikTok, X/Twitter, Reddit, Vimeo, and SoundCloud** — installable as a **PWA** with optional **clip trimming** and embedded **MP3 cover art / ID3 tags**.
 
 This is a **Bring Your Own Backend (BYOB)** open-source project: the public web UI holds **no secrets, no endpoints, and no shared server**. Everyone plugs in their own private AWS backend (~**$0.05/month**) via Terraform — or runs it locally with Docker for **$0**.
