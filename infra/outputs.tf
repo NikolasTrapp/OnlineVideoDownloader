@@ -35,6 +35,7 @@ output "client_config_b64" {
   value = base64encode(jsonencode({
     apiUrl          = aws_apigatewayv2_api.http.api_endpoint
     region          = data.aws_region.current.name
+    s3Host          = "${aws_s3_bucket.storage.bucket}.s3.${data.aws_region.current.name}.amazonaws.com"
     accessKeyId     = aws_iam_access_key.client.id
     secretAccessKey = aws_iam_access_key.client.secret
   }))

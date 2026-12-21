@@ -45,8 +45,8 @@ You have two ways to connect the app:
    ```
 
 5. **Connect in the browser (desktop or phone):**
-   - Open the site → click **Configure** → paste the base64 code into **Shortcut: paste config code** → **Apply code** → **Save**.
-   - Credentials are saved **only in your device's `localStorage`** and never leave your browser except to sign requests directly to your AWS API.
+   - Open the site → click **Configure** → paste the base64 code into **Shortcut: paste config code** → **Apply code** → choose **Session only** (default, cleared when tab closes) or **Encrypted vault** (PBKDF2 + AES-GCM encrypted in `localStorage` with your passphrase) → **Save**.
+   - Note: on GitHub Pages, all project sites under one username share the `*.github.io` origin. For stronger isolation on a fork, use **Session only**, **Encrypted vault**, or a custom domain.
 
 ---
 
@@ -56,7 +56,14 @@ You have two ways to connect the app:
 make local-up
 ```
 
-Open the web UI (e.g. `python3 -m http.server 3000 -d frontend`), click **Configure** → **Use local (:8080)**.
+Or specify your own token:
+
+```bash
+LOCAL_API_TOKEN="my-dev-token" make local-up
+```
+
+The server prints `LOCAL_API_TOKEN=...` on startup (and rejects requests without `X-Local-Token` or from `Origin: null`).
+Open the web UI (e.g. `python3 -m http.server 3000 -d frontend`), click **Configure** → **Use local (:8080)**, paste the token, and click **Save**.
 Using your residential IP also avoids most YouTube/Instagram datacenter blocks.
 
 ---
@@ -79,7 +86,8 @@ AWS datacenter IPs sometimes hit *"Sign in to confirm you're not a bot"* or logi
 - **Zero secrets in Git:** nothing account-specific is committed or published to GitHub Pages.
 - **IAM SigV4 auth:** API Gateway enforces `AWS_IAM` on `POST /jobs` and `GET /jobs/{id}`; unauthenticated traffic is rejected with `403` before Lambda runs.
 - **Least privilege:** the generated IAM key can **only** call `execute-api:Invoke` on those 2 routes.
-- **Hardened defaults:** S3 TLS-only policy + AES256 + 24h auto-expiry, strict URL allowlist (anti-SSRF), `maximum_retry_attempts = 0` on async Lambda, API throttling (`2 req/s`), 7-day CloudWatch log retention, ECR lifecycle keeping only the latest image, and pinned SHA-256 checksums for Deno and FFmpeg in Docker.
+- **Browser credential protection:** defaults to `sessionStorage` (**Session only**) with an optional **PBKDF2 + AES-GCM encrypted vault** for persistent device storage (never plaintext in `localStorage`).
+- **Hardened defaults:** S3 TLS-only policy + AES256 + 24h auto-expiry, strict URL allowlist + DNS/redirect private-IP blocking (anti-SSRF), exact `s3Host` download URL validation, authenticated local dev server (`X-Local-Token`, no `Origin: null`, job TTL/size cap), overall `JOB_TIMEOUT` handling, `maximum_retry_attempts = 0` on async Lambda, API throttling (`2 req/s`), 7-day CloudWatch log retention, pinned Python deps & Deno/FFmpeg SHA-256 checksums, commit-SHA-pinned GitHub Actions, pre-deploy CI tests + Lambda health check + automatic rollback (ECR keeps 2 images), and MIT `LICENSE`.
 - **Estimated monthly cost (occasional personal use):**
   - GitHub Pages, Lambda (Always Free), and egress (< 100 GB): **$0.00**
   - API Gateway (< 1k reqs): **< $0.01**
@@ -123,9 +131,10 @@ AWS datacenter IPs sometimes hit *"Sign in to confirm you're not a bot"* or logi
 ## Structure
 
 ```text
-├── frontend/             # Static HTML/CSS/JS + WebCrypto SigV4 + locales/ (en, pt-BR)
+├── frontend/             # Static HTML/CSS/ES modules (js/) + WebCrypto SigV4 + locales/ (en, pt-BR)
 ├── backend/              # Python + yt-dlp[default] + Deno + FFmpeg (Lambda & local server)
 ├── infra/                # Terraform IaC (S3, ECR, Lambda, API Gateway, IAM, Budget)
-├── .github/workflows/    # GitHub Pages deploy (./frontend only)
+├── .github/workflows/    # SHA-pinned Pages deploy & tested weekly yt-dlp updater with rollback
+├── LICENSE               # MIT License
 └── Makefile
 ```

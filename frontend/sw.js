@@ -1,15 +1,21 @@
 "use strict";
 
-const CACHE_NAME = "ovd-shell-v9";
+const CACHE_NAME = "ovd-shell-v10";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=9",
-  "./sigv4.js?v=9",
-  "./app.js?v=9",
-  "./manifest.json?v=9",
-  "./locales/en.json?v=9",
-  "./locales/pt-BR.json?v=9",
+  "./styles.css?v=10",
+  "./sigv4.js?v=10",
+  "./js/constants.js",
+  "./js/i18n.js",
+  "./js/validation.js",
+  "./js/storage.js",
+  "./js/api.js",
+  "./js/share.js",
+  "./js/main.js?v=10",
+  "./manifest.json?v=10",
+  "./locales/en.json?v=10",
+  "./locales/pt-BR.json?v=10",
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/apple-touch-icon.png",

@@ -154,11 +154,11 @@ resource "aws_ecr_lifecycle_policy" "backend" {
       },
       {
         rulePriority = 2
-        description  = "Keep only the most recent image to minimize ECR cost"
+        description  = "Keep the 2 most recent images to support automatic rollback"
         selection = {
           tagStatus   = "any"
           countType   = "imageCountMoreThan"
-          countNumber = 1
+          countNumber = 2
         }
         action = {
           type = "expire"
@@ -285,6 +285,7 @@ resource "aws_lambda_function" "app" {
       MAX_DURATION_SEC  = tostring(var.max_duration_sec)
       COOKIES_S3_KEY    = "config/cookies.txt"
       PRESIGNED_TTL_SEC = tostring(var.presigned_ttl_sec)
+      JOB_TIMEOUT_SEC   = tostring(var.lambda_timeout + 60)
     }
   }
 
@@ -528,7 +529,9 @@ resource "aws_iam_role_policy" "github_updater" {
         Effect = "Allow"
         Action = [
           "lambda:UpdateFunctionCode",
-          "lambda:GetFunctionConfiguration"
+          "lambda:GetFunctionConfiguration",
+          "lambda:GetFunction",
+          "lambda:InvokeFunction"
         ]
         Resource = aws_lambda_function.app.arn
       }

@@ -459,6 +459,195 @@ class TestHandler(unittest.TestCase):
         self.assertEqual(captured_args["start_sec"], 70.0)
         self.assertEqual(captured_args["end_sec"], 100.0)
 
+    def test_healthcheck_event(self) -> None:
+        fake_yt_dlp = types.ModuleType("yt_dlp")
+        fake_yt_dlp.version = types.SimpleNamespace(__version__="2026.12.12")
+        with mock.patch.dict(sys.modules, {"yt_dlp": fake_yt_dlp}):
+            with mock.patch.object(
+                handler.shutil,
+                "which",
+                side_effect=lambda name: f"/usr/local/bin/{name}" if name in {"ffmpeg", "deno"} else None,
+            ):
+                res = handler.lambda_handler({"_healthcheck": True}, FakeContext())
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["ytDlpVersion"], "2026.12.12")
+        self.assertTrue(res["ffmpeg"])
+        self.assertTrue(res["deno"])
+
+    def test_get_job_marks_stale_job_as_timeout(self) -> None:
+        job_id = "550e8400-e29b-41d4-a716-446655440000"
+        stale_ts = 1000
+        self.s3.put_object(
+            Bucket="test-bucket",
+            Key=f"jobs/{job_id}.json",
+            Body=json.dumps(
+                {
+                    "jobId": job_id,
+                    "status": "downloading",
+                    "format": "mp4",
+                    "quality": "720",
+                    "createdAt": stale_ts,
+                    "updatedAt": stale_ts,
+                }
+            ).encode("utf-8"),
+        )
+        with mock.patch.dict(os.environ, {"JOB_TIMEOUT_SEC": "360"}, clear=False):
+            with mock.patch.object(handler.time, "time", return_value=stale_ts + 400):
+                resp = handler.lambda_handler(self._http_event("GET", f"/jobs/{job_id}"), FakeContext())
+        self.assertEqual(resp["statusCode"], 200)
+        body = json.loads(resp["body"])
+        self.assertEqual(body["status"], "error")
+        self.assertEqual(body["errorCode"], "JOB_TIMEOUT")
+        persisted = json.loads(self.s3.objects[("test-bucket", f"jobs/{job_id}.json")].decode("utf-8"))
+        self.assertEqual(persisted["errorCode"], "JOB_TIMEOUT")
+
+
+class TestSSRFGuards(unittest.TestCase):
+    def test_is_public_ip_blocks_private_and_reserved(self) -> None:
+        blocked = [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+            "::ffff:169.254.169.254",
+            "not-an-ip",
+        ]
+        for ip in blocked:
+            self.assertFalse(downloader.is_public_ip(ip), f"Should block IP: {ip}")
+
+        allowed = ["8.8.8.8", "142.250.79.46", "2607:f8b0:4005:805::200e"]
+        for ip in allowed:
+            self.assertTrue(downloader.is_public_ip(ip), f"Should allow IP: {ip}")
+
+    def test_validate_public_host_rejects_private_resolution(self) -> None:
+        def private_resolver(host, port, type=0):
+            return [(2, 1, 6, "", ("169.254.169.254", 0))]
+
+        with self.assertRaises(downloader.ValidationError) as ctx:
+            downloader.validate_public_host("www.youtube.com", resolver=private_resolver)
+        self.assertEqual(ctx.exception.code, "PRIVATE_IP_FORBIDDEN")
+
+        def public_resolver(host, port, type=0):
+            return [(2, 1, 6, "", ("142.250.79.46", 0))]
+
+        self.assertEqual(
+            downloader.validate_public_host("www.youtube.com", resolver=public_resolver),
+            ["142.250.79.46"],
+        )
+
+    def test_validate_redirect_chain_blocks_evil_and_private_targets(self) -> None:
+        import urllib.error
+
+        def public_resolver(host, port, type=0):
+            return [(2, 1, 6, "", ("142.250.79.46", 0))]
+
+        class FakeResp:
+            status = 200
+            headers = {}
+
+            def close(self):
+                pass
+
+        class FakeOpener:
+            def __init__(self, responses):
+                self._responses = list(responses)
+
+            def open(self, req, timeout=10):
+                item = self._responses.pop(0)
+                if isinstance(item, Exception):
+                    raise item
+                return item
+
+        # Redirect to metadata endpoint -> blocked
+        meta_err = urllib.error.HTTPError(
+            "https://youtu.be/abc",
+            302,
+            "Found",
+            {"Location": "http://169.254.169.254/latest/meta-data/"},
+            None,
+        )
+        with self.assertRaises(downloader.ValidationError) as ctx:
+            downloader.validate_redirect_chain(
+                "https://youtu.be/abc",
+                resolver=public_resolver,
+                opener=FakeOpener([meta_err]),
+            )
+        self.assertEqual(ctx.exception.code, "REDIRECT_FORBIDDEN")
+
+        # Redirect to external disallowed domain -> blocked
+        evil_err = urllib.error.HTTPError(
+            "https://youtu.be/abc",
+            301,
+            "Moved",
+            {"Location": "https://evil.com/payload"},
+            None,
+        )
+        with self.assertRaises(downloader.ValidationError) as ctx:
+            downloader.validate_redirect_chain(
+                "https://youtu.be/abc",
+                resolver=public_resolver,
+                opener=FakeOpener([evil_err]),
+            )
+        self.assertEqual(ctx.exception.code, "REDIRECT_FORBIDDEN")
+
+        # Too many redirects -> blocked
+        loops = [
+            urllib.error.HTTPError(
+                "https://youtu.be/abc",
+                302,
+                "Found",
+                {"Location": "https://www.youtube.com/watch?v=abc"},
+                None,
+            )
+            for _ in range(7)
+        ]
+        with self.assertRaises(downloader.ValidationError) as ctx:
+            downloader.validate_redirect_chain(
+                "https://youtu.be/abc",
+                resolver=public_resolver,
+                opener=FakeOpener(loops),
+                max_redirects=5,
+            )
+        self.assertEqual(ctx.exception.code, "REDIRECT_FORBIDDEN")
+
+        # Valid allowlisted redirect chain -> succeeds
+        ok_redirect = urllib.error.HTTPError(
+            "https://youtu.be/abc",
+            302,
+            "Found",
+            {"Location": "https://www.youtube.com/watch?v=abc"},
+            None,
+        )
+        final_url = downloader.validate_redirect_chain(
+            "https://youtu.be/abc",
+            resolver=public_resolver,
+            opener=FakeOpener([ok_redirect, FakeResp()]),
+        )
+        self.assertEqual(final_url, "https://www.youtube.com/watch?v=abc")
+
+    def test_public_ip_only_guard_blocks_private_dns_and_restores(self) -> None:
+        fake_private = [(2, 1, 6, "", ("169.254.169.254", 80))]
+        saved_orig = downloader._orig_getaddrinfo
+        saved_socket_fn = downloader.socket.getaddrinfo
+        try:
+            downloader._orig_getaddrinfo = lambda *a, **k: fake_private
+            downloader.socket.getaddrinfo = downloader._guarded_getaddrinfo
+            with downloader.public_ip_only_guard():
+                with self.assertRaises(downloader.ValidationError) as ctx:
+                    downloader.socket.getaddrinfo("example.com", 80)
+                self.assertEqual(ctx.exception.code, "PRIVATE_IP_FORBIDDEN")
+            # Outside guard, thread-local flag is False so normal resolution works.
+            self.assertEqual(downloader.socket.getaddrinfo("example.com", 80), fake_private)
+        finally:
+            downloader._orig_getaddrinfo = saved_orig
+            downloader.socket.getaddrinfo = saved_socket_fn
+
 
 if __name__ == "__main__":
     unittest.main()

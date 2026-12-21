@@ -10,12 +10,13 @@ test-backend:
 
 test-frontend:
 	node frontend/tests/test_sigv4.mjs
+	node frontend/tests/test_frontend_modules.mjs
 
 local-build:
 	docker build -t $(LOCAL_IMAGE) backend
 
 local-up: local-build
-	docker run --rm -p 127.0.0.1:8080:8080 --entrypoint python3 $(LOCAL_IMAGE) /var/task/local_server.py
+	docker run --rm -p 127.0.0.1:8080:8080 -e LOCAL_API_TOKEN --entrypoint python3 $(LOCAL_IMAGE) /var/task/local_server.py
 
 tf-fmt:
 	terraform fmt -recursive infra

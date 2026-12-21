@@ -26,25 +26,42 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         env:
           GIT_DEFAULT_HASH: sha256
 
+      - name: Run unit tests before build
+        run: |
+          python3 -m unittest discover -s backend/tests -v
+          node frontend/tests/test_sigv4.mjs
+          node frontend/tests/test_frontend_modules.mjs
+
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ vars.AWS_UPDATER_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Capture previous Lambda image URI
+        id: prev
+        run: |
+          PREV_URI="$(aws lambda get-function \
+            --function-name "${LAMBDA_NAME}" \
+            --region "${AWS_REGION}" \
+            --query 'Code.ImageUri' \
+            --output text)"
+          echo "image_uri=${PREV_URI}" >> "$GITHUB_OUTPUT"
+          echo "Previous image: ${PREV_URI}"
+
       - name: Login to Amazon ECR
         id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
 
       - name: Setup QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build and push refreshed Lambda image
         id: build
@@ -59,6 +76,7 @@ jobs:
           IMAGE_URI="${REGISTRY}/${ECR_REPO}:${IMAGE_TAG}"
           docker buildx build \
             --no-cache \
+            --build-arg YTDLP_UPGRADE=true \
             --platform "${PLATFORM}" \
             --provenance=false \
             --sbom=false \
@@ -68,10 +86,49 @@ jobs:
           echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
 
       - name: Update AWS Lambda function code
+        id: update
         run: |
           aws lambda update-function-code \
             --function-name "${LAMBDA_NAME}" \
             --image-uri "${{ steps.build.outputs.image_uri }}" \
+            --region "${AWS_REGION}"
+          aws lambda wait function-updated-v2 \
+            --function-name "${LAMBDA_NAME}" \
+            --region "${AWS_REGION}"
+
+      - name: Smoke check updated Lambda
+        id: healthcheck
+        run: |
+          FN_ERR="$(aws lambda invoke \
+            --function-name "${LAMBDA_NAME}" \
+            --region "${AWS_REGION}" \
+            --payload '{"_healthcheck":true}' \
+            --cli-binary-format raw-in-base64-out \
+            --query 'FunctionError' \
+            --output text \
+            /tmp/health.json)"
+          cat /tmp/health.json
+          echo ""
+          if [ -n "${FN_ERR}" ] && [ "${FN_ERR}" != "None" ]; then
+            echo "Health check returned FunctionError: ${FN_ERR}" >&2
+            exit 1
+          fi
+          python3 -c '
+          import json, sys
+          data = json.load(open("/tmp/health.json", encoding="utf-8"))
+          assert data.get("ok") is True, f"Health check ok != True: {data}"
+          assert data.get("ffmpeg") is True, f"ffmpeg missing: {data}"
+          assert data.get("deno") is True, f"deno missing: {data}"
+          print("Health check passed:", data)
+          '
+
+      - name: Rollback Lambda on failed health check
+        if: failure() && steps.prev.outputs.image_uri != '' && steps.update.outcome == 'success'
+        run: |
+          echo "Rolling back Lambda to ${{ steps.prev.outputs.image_uri }}"
+          aws lambda update-function-code \
+            --function-name "${LAMBDA_NAME}" \
+            --image-uri "${{ steps.prev.outputs.image_uri }}" \
             --region "${AWS_REGION}"
           aws lambda wait function-updated-v2 \
             --function-name "${LAMBDA_NAME}" \

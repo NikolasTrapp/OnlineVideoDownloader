@@ -1,2 +1,2 @@
-yt-dlp[default]
-boto3
+yt-dlp[default]==2026.12.12
+boto3==1.45.5

@@ -68,6 +68,7 @@ def _config() -> dict[str, Any]:
         "max_duration_sec": int(os.environ.get("MAX_DURATION_SEC", "7200")),
         "cookies_key": os.environ.get("COOKIES_S3_KEY", "config/cookies.txt"),
         "presigned_ttl_sec": int(os.environ.get("PRESIGNED_TTL_SEC", "600")),
+        "job_timeout_sec": int(os.environ.get("JOB_TIMEOUT_SEC", "360")),
     }
 
 
@@ -153,6 +154,21 @@ def _error_response(
     return _json_response(status_code, body)
 
 
+def _handle_healthcheck() -> dict[str, Any]:
+    """Internal Lambda smoke check invoked by CI/CD after image updates."""
+    import yt_dlp
+
+    ffmpeg = bool(shutil.which("ffmpeg"))
+    deno = bool(shutil.which("deno"))
+    version = getattr(getattr(yt_dlp, "version", None), "__version__", "unknown")
+    return {
+        "ok": ffmpeg and deno,
+        "ytDlpVersion": version,
+        "ffmpeg": ffmpeg,
+        "deno": deno,
+    }
+
+
 def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
     cfg = _config()
     bucket = cfg["bucket"]
@@ -160,6 +176,7 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
     url = validate_url(event.get("url"))
     fmt = validate_format(event.get("format", "mp4"))
     quality = validate_quality(event.get("quality", "best"))
+    created_at = int(event.get("created_at") or time.time())
     start_sec, end_sec = validate_trim_range(
         event.get("start_sec"),
         event.get("end_sec"),
@@ -171,7 +188,12 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
         _write_job(
             bucket,
             job_id,
-            {"status": "downloading", "format": fmt, "quality": quality},
+            {
+                "status": "downloading",
+                "format": fmt,
+                "quality": quality,
+                "createdAt": created_at,
+            },
         )
         work_dir.mkdir(parents=True, exist_ok=True)
         cookies_path = _fetch_cookies_if_present(
@@ -209,6 +231,7 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
             job_id,
             {
                 "status": "done",
+                "createdAt": created_at,
                 "s3Key": s3_key,
                 "filename": result["filename"],
                 "utf8Filename": result["utf8_filename"],
@@ -228,6 +251,7 @@ def _handle_worker(event: dict[str, Any]) -> dict[str, Any]:
             "status": "error",
             "format": fmt,
             "quality": quality,
+            "createdAt": created_at,
             "errorCode": error_code,
             "error": error_msg,
         }
@@ -283,6 +307,7 @@ def _handle_create_job(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "quality": quality,
         "start_sec": start_sec,
         "end_sec": end_sec,
+        "created_at": now,
     }
     get_lambda_client().invoke(
         FunctionName=function_name,
@@ -303,6 +328,20 @@ def _handle_get_job(raw_job_id: str) -> dict[str, Any]:
     job = _read_job(cfg["bucket"], job_id)
     if job is None:
         return _error_response(404, "JOB_NOT_FOUND", "Job not found.")
+
+    if job.get("status") in {"queued", "downloading"}:
+        created_at = job.get("createdAt") or job.get("updatedAt")
+        if created_at is not None and (int(time.time()) - int(created_at)) > cfg["job_timeout_sec"]:
+            timed_out: dict[str, Any] = {
+                "status": "error",
+                "format": job.get("format"),
+                "quality": job.get("quality"),
+                "createdAt": int(created_at),
+                "errorCode": "JOB_TIMEOUT",
+                "error": "Processing timed out on the server.",
+            }
+            _write_job(cfg["bucket"], job_id, timed_out)
+            job = timed_out
 
     response: dict[str, Any] = {
         "jobId": job_id,
@@ -343,6 +382,9 @@ def _handle_get_job(raw_job_id: str) -> dict[str, Any]:
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    if event.get("_healthcheck") is True:
+        return _handle_healthcheck()
+
     if event.get("_worker") is True:
         return _handle_worker(event)
 

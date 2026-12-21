@@ -46,8 +46,8 @@ Você tem duas opções para conectar o app:
    ```
 
 5. **Conecte no navegador (PC ou celular):**
-   - Abra o site → clique em **Configurar** → cole o código base64 em **Atalho: colar código de configuração** → **Aplicar código** → **Salvar**.
-   - As credenciais ficam salvas **apenas no `localStorage` do seu dispositivo** e só são usadas para assinar requisições diretamente para a sua API na AWS.
+   - Abra o site → clique em **Configurar** → cole o código base64 em **Atalho: colar código de configuração** → **Aplicar código** → escolha **Só nesta sessão** (padrão, limpo ao fechar a aba) ou **Cofre criptografado** (criptografado com PBKDF2 + AES-GCM no `localStorage` via senha) → **Salvar**.
+   - Nota: no GitHub Pages, todos os sites de um mesmo usuário compartilham a origem `*.github.io`. Para maior isolamento em forks, use **Só nesta sessão**, **Cofre criptografado** ou um domínio próprio.
 
 ---
 
@@ -57,7 +57,14 @@ Você tem duas opções para conectar o app:
 make local-up
 ```
 
-Abra a interface web (ex.: `python3 -m http.server 3000 -d frontend`), clique em **Configurar** → **Usar local (:8080)**.
+Ou defina seu próprio token:
+
+```bash
+LOCAL_API_TOKEN="meu-token-dev" make local-up
+```
+
+O servidor exibe `LOCAL_API_TOKEN=...` ao iniciar (e rejeita requisições sem `X-Local-Token` ou com `Origin: null`).
+Abra a interface web (ex.: `python3 -m http.server 3000 -d frontend`), clique em **Configurar** → **Usar local (:8080)**, cole o token e clique em **Salvar**.
 Usar seu IP residencial também evita a maioria dos bloqueios de datacenter do YouTube/Instagram.
 
 ---
@@ -80,7 +87,8 @@ IPs de datacenters da AWS às vezes recebem *"Sign in to confirm you're not a bo
 - **Zero segredos no Git:** nada específico da sua conta é versionado ou publicado no GitHub Pages.
 - **Autenticação IAM SigV4:** o API Gateway exige `AWS_IAM` em `POST /jobs` e `GET /jobs/{id}`; qualquer tráfego não autenticado recebe `403` antes de acordar a Lambda.
 - **Menor privilégio:** a chave IAM gerada pode chamar **apenas** `execute-api:Invoke` nessas 2 rotas.
-- **Padrões endurecidos:** política S3 exigindo TLS + AES256 + expiração em 24h, allowlist estrita de domínios (anti-SSRF), `maximum_retry_attempts = 0` na Lambda assíncrona, throttling (`2 req/s`), logs CloudWatch por 7 dias, ECR mantendo apenas a última imagem e checksums SHA-256 fixados para Deno e FFmpeg no Docker.
+- **Proteção de credenciais no navegador:** padrão `sessionStorage` (**Só nesta sessão**) com opção de **cofre criptografado (PBKDF2 + AES-GCM)** para salvar no dispositivo (nunca em texto puro no `localStorage`).
+- **Padrões endurecidos:** política S3 exigindo TLS + AES256 + expiração em 24h, allowlist estrita de domínios + bloqueio de IPs privados em DNS/redirects (anti-SSRF), validação exata de `s3Host` no link de download, servidor local autenticado (`X-Local-Token`, sem `Origin: null`, limite/TTL de jobs), timeout geral `JOB_TIMEOUT`, `maximum_retry_attempts = 0` na Lambda assíncrona, throttling (`2 req/s`), logs CloudWatch por 7 dias, dependências Python fixadas e checksums SHA-256 para Deno e FFmpeg, GitHub Actions fixadas por SHA de commit, testes no CI + health check + rollback automático (ECR mantém 2 imagens) e licença MIT (`LICENSE`).
 - **Custo mensal estimado (uso pessoal esporádico):**
   - GitHub Pages, Lambda (Always Free) e tráfego de saída (< 100 GB): **US\$ 0,00**
   - API Gateway (< 1 mil requisições): **< US\$ 0,01**
@@ -124,9 +132,10 @@ IPs de datacenters da AWS às vezes recebem *"Sign in to confirm you're not a bo
 ## Estrutura
 
 ```text
-├── frontend/             # HTML/CSS/JS estático + WebCrypto SigV4 + locales/ (en, pt-BR)
+├── frontend/             # HTML/CSS/módulos ES (js/) + WebCrypto SigV4 + locales/ (en, pt-BR)
 ├── backend/              # Python + yt-dlp[default] + Deno + FFmpeg (Lambda e servidor local)
 ├── infra/                # Terraform IaC (S3, ECR, Lambda, API Gateway, IAM, Budget)
-├── .github/workflows/    # Deploy no GitHub Pages (./frontend) e updater OIDC semanal
+├── .github/workflows/    # Deploy no Pages e updater semanal testado com rollback (SHAs fixados)
+├── LICENSE               # Licença MIT
 └── Makefile
 ```

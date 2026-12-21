@@ -6,6 +6,7 @@
     "logo": "Downloader.",
     "status": {
       "unconfigured": "Configurar",
+      "locked": "Bloqueado",
       "local": "Local",
       "aws": "Conectado · AWS"
     }
@@ -94,6 +95,7 @@
     "badDownloadUrl": "Link de download inválido retornado pelo servidor.",
     "badLocalDownloadUrl": "Link de download inválido no modo local.",
     "untrustedDownloadUrl": "Link de download não confiável bloqueado por segurança.",
+    "unauthorizedLocal": "Não autorizado (401). Verifique seu Token da API local nas configurações.",
     "forbidden": "Acesso negado (403). Verifique suas credenciais AWS nas configurações.",
     "throttled": "Muitas requisições em pouco tempo (429). Aguarde alguns segundos e tente novamente.",
     "apiStatus": "Erro na API ({status}).",
@@ -103,17 +105,29 @@
     "unexpected": "Erro inesperado.",
     "configRequired": "Configure sua conexão AWS (ou modo local) primeiro.",
     "apiProtocol": "A API URL precisa começar com https:// ou http://.",
+    "invalidApiHost": "A API URL deve ser https://*.execute-api.<região>.amazonaws.com ou http://localhost:<porta>.",
+    "regionMismatch": "A região da API URL não corresponde à Região AWS configurada.",
+    "invalidRegion": "Informe uma região AWS válida (ex.: sa-east-1).",
+    "invalidS3Host": "O host S3 deve seguir o formato <bucket>.s3.<região>.amazonaws.com.",
+    "missingLocalToken": "Informe o LOCAL_API_TOKEN exibido pelo local_server.py.",
     "emptyCode": "Cole o código base64 primeiro.",
     "invalidCode": "Código de configuração inválido.",
     "missingFields": "Preencha API URL, Região, Access Key ID e Secret Access Key.",
-    "invalidConfig": "Configuração inválida."
+    "invalidConfig": "Configuração inválida.",
+    "shortPassphrase": "Use uma senha de pelo menos {min} caracteres.",
+    "wrongPassphrase": "Senha incorreta ou cofre corrompido.",
+    "vaultLocked": "Desbloqueie seu cofre criptografado para continuar."
   },
   "backendErrors": {
     "INVALID_JSON": "Requisição JSON inválida.",
+    "INVALID_CONTENT_LENGTH": "Cabeçalho Content-Length inválido.",
     "PAYLOAD_TOO_LARGE": "Corpo da requisição muito grande.",
+    "UNAUTHORIZED": "Token de autenticação ausente ou inválido.",
+    "TOO_MANY_JOBS": "Muitos jobs ativos. Aguarde os atuais terminarem.",
     "INTERNAL_CONFIG": "Configuração do servidor incompleta.",
     "NOT_FOUND": "Rota não encontrada.",
     "JOB_NOT_FOUND": "Job não encontrado.",
+    "JOB_TIMEOUT": "Tempo limite excedido no processamento do servidor.",
     "INVALID_URL": "URL inválida.",
     "EMPTY_URL": "Informe uma URL.",
     "URL_TOO_LONG": "URL muito longa.",
@@ -123,6 +137,9 @@
     "URL_CREDENTIALS_FORBIDDEN": "URLs com credenciais embutidas não são permitidas.",
     "UNSUPPORTED_PLATFORM": "Plataforma não suportada. Use YouTube, Instagram, TikTok, X, Reddit, Vimeo ou SoundCloud.",
     "MISSING_MEDIA_PATH": "Informe o link direto de um vídeo, short, reel ou faixa.",
+    "PRIVATE_IP_FORBIDDEN": "Destino privado ou não público bloqueado.",
+    "REDIRECT_FORBIDDEN": "Destino de redirecionamento não permitido.",
+    "UNRESOLVABLE_HOST": "Não foi possível resolver o host.",
     "INVALID_FORMAT": "Formato deve ser 'mp4' ou 'mp3'.",
     "INVALID_QUALITY": "Qualidade deve ser 'best', '1080', '720' ou '480'.",
     "INVALID_JOB_ID": "ID de job inválido.",
@@ -145,13 +162,18 @@
     "use": "Usar"
   },
   "footer": {
-    "text": "Privado por design — credenciais e histórico ficam somente no localStorage deste dispositivo.",
+    "text": "Privado por design — credenciais ficam apenas na sessão ou em um cofre criptografado (AES-GCM) neste dispositivo.",
     "builtBy": "Feito por",
     "source": "Open Source"
   },
   "modal": {
     "title": "Conexão privada",
     "subtitle": "Salvo apenas neste navegador. Nunca enviado ao GitHub.",
+    "unlockTitle": "Conexão criptografada salva",
+    "unlockHint": "Digite sua senha para desbloquear as credenciais nesta aba.",
+    "passphrasePlaceholder": "Mín. 6 caracteres",
+    "unlock": "Desbloquear",
+    "lock": "Bloquear",
     "howToGetToken": "Como obter seu próprio token ↗",
     "close": "Fechar",
     "codeLabel": "Atalho: colar código de configuração",
@@ -160,13 +182,23 @@
     "divider": "ou preencha manualmente",
     "apiUrl": "API URL",
     "region": "Região AWS",
+    "s3Host": "Host de download S3 (opcional)",
+    "s3HostHint": "Incluído automaticamente nos novos tokens do make tf-output-config.",
     "accessKey": "Access Key ID",
     "secretKey": "Secret Access Key",
+    "localToken": "Token da API local",
+    "localTokenHint": "Exibido no terminal como LOCAL_API_TOKEN ao iniciar local_server.py.",
+    "storageLabel": "Armazenamento no navegador",
+    "storageSession": "Só nesta sessão",
+    "storageVault": "Cofre criptografado",
+    "vaultPassphrase": "Senha do cofre",
+    "vaultPassphraseHint": "Criptografa as credenciais com PBKDF2 + AES-GCM antes de salvar no localStorage.",
+    "originNote": "Dica: todos os repositórios *.github.io do mesmo usuário compartilham a origem. Use Só nesta sessão, Cofre criptografado ou domínio próprio para maior isolamento.",
     "useLocal": "Usar local (:8080)",
     "clear": "Limpar",
     "save": "Salvar",
     "codeApplied": "Código aplicado! Clique em 'Salvar' para gravar.",
-    "localSaved": "Modo local salvo (http://localhost:8080).",
+    "localReady": "URL local preenchida. Cole o LOCAL_API_TOKEN e clique em 'Salvar'.",
     "cleared": "Credenciais removidas deste navegador."
   },
   "toast": {
@@ -175,6 +207,9 @@
     "useShortcut": "Use Ctrl/Cmd + V para colar.",
     "saved": "Conexão salva neste dispositivo",
     "historyCleared": "Histórico limpo",
-    "loaded": "Link carregado"
+    "loaded": "Link carregado",
+    "migratedLegacy": "Credenciais antigas movidas para armazenamento só de sessão.",
+    "unlocked": "Cofre desbloqueado nesta aba",
+    "locked": "Cofre bloqueado"
   }
 }

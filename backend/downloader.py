@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import ipaddress
 import logging
 import os
 import re
+import socket
+import threading
 import unicodedata
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +67,13 @@ ALLOWED_FORMATS = frozenset({"mp4", "mp3"})
 ALLOWED_QUALITIES = frozenset({"best", "1080", "720", "480"})
 MAX_URL_LENGTH = 2048
 MAX_TIMESTAMP_SEC = 86400
+MAX_REDIRECTS = 5
+REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
 THUMBNAIL_EXTENSIONS = frozenset({".webp", ".jpg", ".jpeg", ".png"})
+
+_dns_guard_lock = threading.Lock()
+_dns_guard_state = threading.local()
+_orig_getaddrinfo: Callable[..., list[Any]] | None = None
 
 UUID4_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
@@ -85,6 +97,196 @@ class ValidationError(ValueError):
 
 class DownloadError(RuntimeError):
     """Raised when media extraction or download fails."""
+
+
+def is_public_ip(ip_str: str) -> bool:
+    """Return True only when ip_str is a strictly global, routable IP address."""
+    raw = str(ip_str or "").strip()
+    if "%" in raw:
+        raw = raw.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(raw)
+    except ValueError:
+        return False
+
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+
+    if (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or not ip.is_global
+    ):
+        return False
+    return True
+
+
+def validate_public_host(
+    hostname: str,
+    resolver: Callable[..., list[Any]] | None = None,
+) -> list[str]:
+    """Ensure hostname resolves exclusively to public, non-reserved IP addresses."""
+    clean_host = (hostname or "").strip().lower().rstrip(".")
+    if not clean_host:
+        raise ValidationError("Invalid URL host.", code="INVALID_URL")
+
+    # Reject literal non-public IPs directly before DNS lookup.
+    try:
+        ipaddress.ip_address(clean_host.split("%", 1)[0])
+    except ValueError:
+        pass
+    else:
+        if not is_public_ip(clean_host):
+            raise ValidationError(
+                "Blocked private or non-public destination.",
+                code="PRIVATE_IP_FORBIDDEN",
+            )
+        return [clean_host]
+
+    lookup = resolver or socket.getaddrinfo
+    try:
+        infos = lookup(clean_host, None, type=socket.SOCK_STREAM)
+    except (socket.gaierror, OSError) as exc:
+        raise ValidationError("Could not resolve host.", code="UNRESOLVABLE_HOST") from exc
+
+    ips: list[str] = []
+    seen: set[str] = set()
+    for info in infos:
+        sockaddr = info[4] if len(info) > 4 else ()
+        if not sockaddr:
+            continue
+        ip_str = str(sockaddr[0])
+        if ip_str not in seen:
+            seen.add(ip_str)
+            ips.append(ip_str)
+
+    if not ips:
+        raise ValidationError("Could not resolve host.", code="UNRESOLVABLE_HOST")
+
+    for ip_str in ips:
+        if not is_public_ip(ip_str):
+            raise ValidationError(
+                "Blocked private or non-public destination.",
+                code="PRIVATE_IP_FORBIDDEN",
+            )
+    return ips
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent urllib from following redirects automatically."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+def validate_redirect_chain(
+    url: str,
+    resolver: Callable[..., list[Any]] | None = None,
+    opener: Any | None = None,
+    max_redirects: int = MAX_REDIRECTS,
+    timeout: int = 10,
+) -> str:
+    """Validate initial URL and every HTTP redirect hop against SSRF risks."""
+    current_url = validate_url(url)
+    http_opener = opener or urllib.request.build_opener(_NoRedirectHandler)
+
+    for hop in range(max_redirects + 1):
+        parsed = urlparse(current_url)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        validate_public_host(hostname, resolver=resolver)
+
+        req = urllib.request.Request(
+            current_url,
+            method="HEAD",
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        try:
+            resp = http_opener.open(req, timeout=timeout)
+            try:
+                status = getattr(resp, "status", 200)
+                if status in REDIRECT_STATUS_CODES:
+                    location = resp.headers.get("Location")
+                else:
+                    return current_url
+            finally:
+                close_fn = getattr(resp, "close", None)
+                if callable(close_fn):
+                    try:
+                        close_fn()
+                    except Exception:
+                        pass
+        except urllib.error.HTTPError as err:
+            try:
+                if err.code not in REDIRECT_STATUS_CODES:
+                    return current_url
+                location = err.headers.get("Location") if err.headers else None
+            finally:
+                if getattr(err, "fp", None) is not None:
+                    try:
+                        err.close()
+                    except Exception:
+                        pass
+        except (urllib.error.URLError, TimeoutError, OSError):
+            # DNS check already passed; strict CDNs sometimes refuse HEAD probes.
+            return current_url
+
+        if not location:
+            return current_url
+        if hop >= max_redirects:
+            raise ValidationError("Too many redirects.", code="REDIRECT_FORBIDDEN")
+
+        next_url = urljoin(current_url, location)
+        try:
+            current_url = validate_url(next_url)
+        except ValidationError as exc:
+            raise ValidationError(
+                "Redirect target is not allowed.",
+                code="REDIRECT_FORBIDDEN",
+            ) from exc
+
+    raise ValidationError("Too many redirects.", code="REDIRECT_FORBIDDEN")
+
+
+def _guarded_getaddrinfo(
+    host: Any,
+    port: Any,
+    family: int = 0,
+    type: int = 0,  # noqa: A002
+    proto: int = 0,
+    flags: int = 0,
+) -> list[Any]:
+    assert _orig_getaddrinfo is not None
+    results = _orig_getaddrinfo(host, port, family, type, proto, flags)
+    if getattr(_dns_guard_state, "enabled", False):
+        for info in results:
+            sockaddr = info[4] if len(info) > 4 else ()
+            if sockaddr and not is_public_ip(str(sockaddr[0])):
+                raise ValidationError(
+                    "Blocked private or non-public destination.",
+                    code="PRIVATE_IP_FORBIDDEN",
+                )
+    return results
+
+
+@contextlib.contextmanager
+def public_ip_only_guard() -> Any:
+    """Thread-local runtime guard blocking DNS resolutions to non-public IPs."""
+    global _orig_getaddrinfo
+    with _dns_guard_lock:
+        if _orig_getaddrinfo is None:
+            _orig_getaddrinfo = socket.getaddrinfo
+            socket.getaddrinfo = _guarded_getaddrinfo  # type: ignore[assignment]
+
+    prev = getattr(_dns_guard_state, "enabled", False)
+    _dns_guard_state.enabled = True
+    try:
+        yield
+    finally:
+        _dns_guard_state.enabled = prev
 
 
 def validate_url(raw_url: Any) -> str:
@@ -406,6 +608,8 @@ def download_media(
     has_trim = validated_start is not None or validated_end is not None
     has_bounded_trim = validated_end is not None
 
+    validated_url = validate_redirect_chain(validated_url)
+
     target_dir = Path(work_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -415,6 +619,7 @@ def download_media(
         "quiet": False,
         "no_warnings": False,
         "noprogress": True,
+        "allowed_extractors": ["default", "-generic"],
         "cachedir": str(target_dir / ".yt-dlp-cache"),
         "max_filesize": max_filesize_mb * 1024 * 1024,
         "match_filter": _duration_filter(
@@ -462,16 +667,18 @@ def download_media(
 
     info: dict[str, Any] | None = None
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(validated_url, download=True)
+        with public_ip_only_guard():
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(validated_url, download=True)
     except yt_dlp.utils.PostProcessingError as exc:
         # Fallback if EmbedThumbnail fails after the MP3 audio was already extracted.
         if validated_fmt == "mp3" and any(
             p.is_file() and p.suffix.lower() == ".mp3" for p in target_dir.iterdir()
         ):
             logger.warning("MP3 post-processing warning (continuing without cover): %s", exc)
-            with yt_dlp.YoutubeDL({**ydl_opts, "writethumbnail": False, "postprocessors": []}) as ydl:
-                info = ydl.extract_info(validated_url, download=False)
+            with public_ip_only_guard():
+                with yt_dlp.YoutubeDL({**ydl_opts, "writethumbnail": False, "postprocessors": []}) as ydl:
+                    info = ydl.extract_info(validated_url, download=False)
         else:
             raise
 

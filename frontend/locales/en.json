@@ -6,6 +6,7 @@
     "logo": "Downloader.",
     "status": {
       "unconfigured": "Configure",
+      "locked": "Locked",
       "local": "Local",
       "aws": "Connected · AWS"
     }
@@ -94,6 +95,7 @@
     "badDownloadUrl": "Invalid download link returned by the server.",
     "badLocalDownloadUrl": "Invalid download link in local mode.",
     "untrustedDownloadUrl": "Untrusted download link blocked for security.",
+    "unauthorizedLocal": "Unauthorized (401). Check your Local API Token in settings.",
     "forbidden": "Access denied (403). Check your AWS credentials in settings.",
     "throttled": "Too many requests (429). Wait a few seconds and try again.",
     "apiStatus": "API error ({status}).",
@@ -103,17 +105,29 @@
     "unexpected": "Unexpected error.",
     "configRequired": "Configure your AWS connection (or local mode) first.",
     "apiProtocol": "API URL must start with https:// or http://.",
+    "invalidApiHost": "API URL must be https://*.execute-api.<region>.amazonaws.com or http://localhost:<port>.",
+    "regionMismatch": "API URL region does not match the configured AWS Region.",
+    "invalidRegion": "Enter a valid AWS region (e.g. sa-east-1).",
+    "invalidS3Host": "S3 host must match <bucket>.s3.<region>.amazonaws.com.",
+    "missingLocalToken": "Enter the LOCAL_API_TOKEN printed by local_server.py.",
     "emptyCode": "Paste the base64 configuration code first.",
     "invalidCode": "Invalid configuration code.",
     "missingFields": "Fill in API URL, Region, Access Key ID, and Secret Access Key.",
-    "invalidConfig": "Invalid configuration."
+    "invalidConfig": "Invalid configuration.",
+    "shortPassphrase": "Use a passphrase of at least {min} characters.",
+    "wrongPassphrase": "Incorrect passphrase or corrupted vault.",
+    "vaultLocked": "Unlock your encrypted vault to continue."
   },
   "backendErrors": {
     "INVALID_JSON": "Invalid JSON request.",
+    "INVALID_CONTENT_LENGTH": "Invalid Content-Length header.",
     "PAYLOAD_TOO_LARGE": "Request payload is too large.",
+    "UNAUTHORIZED": "Missing or invalid authentication token.",
+    "TOO_MANY_JOBS": "Too many active jobs. Wait for current jobs to finish.",
     "INTERNAL_CONFIG": "Server configuration is incomplete.",
     "NOT_FOUND": "Route not found.",
     "JOB_NOT_FOUND": "Job not found.",
+    "JOB_TIMEOUT": "Processing timed out on the server.",
     "INVALID_URL": "Invalid URL.",
     "EMPTY_URL": "Please provide a URL.",
     "URL_TOO_LONG": "URL is too long.",
@@ -123,6 +137,9 @@
     "URL_CREDENTIALS_FORBIDDEN": "URLs with embedded credentials are not allowed.",
     "UNSUPPORTED_PLATFORM": "Unsupported platform. Use YouTube, Instagram, TikTok, X, Reddit, Vimeo, or SoundCloud.",
     "MISSING_MEDIA_PATH": "Provide the direct link to a video, short, reel, or track.",
+    "PRIVATE_IP_FORBIDDEN": "Blocked private or non-public destination.",
+    "REDIRECT_FORBIDDEN": "Redirect target is not allowed.",
+    "UNRESOLVABLE_HOST": "Could not resolve host.",
     "INVALID_FORMAT": "Format must be 'mp4' or 'mp3'.",
     "INVALID_QUALITY": "Quality must be 'best', '1080', '720', or '480'.",
     "INVALID_JOB_ID": "Invalid job ID.",
@@ -145,13 +162,18 @@
     "use": "Use"
   },
   "footer": {
-    "text": "Private by design — credentials and history stay only in this device's localStorage.",
+    "text": "Private by design — credentials stay in session memory or an AES-GCM encrypted vault on this device.",
     "builtBy": "Built by",
     "source": "Open Source"
   },
   "modal": {
     "title": "Private connection",
     "subtitle": "Stored only in this browser. Never uploaded to GitHub.",
+    "unlockTitle": "Encrypted connection saved",
+    "unlockHint": "Enter your passphrase to unlock credentials for this tab.",
+    "passphrasePlaceholder": "Min. 6 characters",
+    "unlock": "Unlock",
+    "lock": "Lock",
     "howToGetToken": "How to get your own token ↗",
     "close": "Close",
     "codeLabel": "Shortcut: paste config code",
@@ -160,13 +182,23 @@
     "divider": "or enter manually",
     "apiUrl": "API URL",
     "region": "AWS Region",
+    "s3Host": "S3 Download Host (optional)",
+    "s3HostHint": "Included automatically in new tokens from make tf-output-config.",
     "accessKey": "Access Key ID",
     "secretKey": "Secret Access Key",
+    "localToken": "Local API Token",
+    "localTokenHint": "Printed in the terminal as LOCAL_API_TOKEN when starting local_server.py.",
+    "storageLabel": "Browser storage",
+    "storageSession": "Session only",
+    "storageVault": "Encrypted vault",
+    "vaultPassphrase": "Vault passphrase",
+    "vaultPassphraseHint": "Encrypts credentials with PBKDF2 + AES-GCM before saving in localStorage.",
+    "originNote": "Tip: All *.github.io repos under one user share an origin. Use Session only, Encrypted vault, or a custom domain for stronger isolation.",
     "useLocal": "Use local (:8080)",
     "clear": "Clear",
     "save": "Save",
     "codeApplied": "Code applied! Click 'Save' to store it.",
-    "localSaved": "Local mode saved (http://localhost:8080).",
+    "localReady": "Local URL set. Paste LOCAL_API_TOKEN and click 'Save'.",
     "cleared": "Credentials removed from this browser."
   },
   "toast": {
@@ -175,6 +207,9 @@
     "useShortcut": "Use Ctrl/Cmd + V to paste.",
     "saved": "Connection saved on this device",
     "historyCleared": "History cleared",
-    "loaded": "Link loaded"
+    "loaded": "Link loaded",
+    "migratedLegacy": "Legacy credentials moved to session-only storage.",
+    "unlocked": "Vault unlocked for this tab",
+    "locked": "Vault locked"
   }
 }

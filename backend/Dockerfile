@@ -51,8 +51,12 @@ RUN set -eux; \
     install -m 0755 /tmp/ffmpeg/bin/ffprobe /usr/local/bin/ffprobe; \
     rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz
 
+ARG YTDLP_UPGRADE=false
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/
-RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements.txt
+RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements.txt && \
+    if [ "${YTDLP_UPGRADE}" = "true" ]; then \
+      pip install --no-cache-dir --upgrade "yt-dlp[default]"; \
+    fi
 
 COPY downloader.py handler.py local_server.py ${LAMBDA_TASK_ROOT}/
 

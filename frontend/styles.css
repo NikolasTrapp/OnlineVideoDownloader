@@ -136,6 +136,10 @@ body {
   background: var(--terra);
 }
 
+.cfg-pill.is-locked .cfg-dot {
+  background: var(--warn);
+}
+
 /* Hero */
 .hero {
   text-align: center;
@@ -831,6 +835,65 @@ body {
 
 .field .label {
   margin-bottom: 5px;
+}
+
+.field-hint {
+  margin-top: 5px;
+  font-size: 11.5px;
+}
+
+.unlock-box {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--sand);
+  border: 1px solid var(--sand-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.unlock-box strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.unlock-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.unlock-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.storage-toggle {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sand);
+  border: 1px solid var(--sand-2);
+}
+
+.storage-toggle .soft-radio {
+  flex: 1;
+}
+
+.storage-toggle .soft-radio span {
+  width: 100%;
+}
+
+.security-note {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sand);
+  border: 1px solid var(--sand-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .modal input[type="url"],

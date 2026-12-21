@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.ytimg.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://*.execute-api.*.amazonaws.com https://*.amazonaws.com http://localhost:* http://127.0.0.1:*;"
+    content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.ytimg.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://*.amazonaws.com http://localhost:* http://127.0.0.1:*;"
   />
   <meta name="theme-color" content="#faf7f2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Downloader" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="manifest" href="manifest.json?v=9" />
+  <link rel="manifest" href="manifest.json?v=10" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Downloader.</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <main class="page">
@@ -39,7 +39,7 @@
         <span data-i18n="hero.line2">without the noise.</span>
       </h1>
       <p data-i18n="hero.subtitle">
-        Paste a YouTube or Instagram link. No ads, no popups, straight to your library.
+        YouTube, Instagram, TikTok, X, Reddit, Vimeo or SoundCloud. No ads, no popups.
       </p>
     </section>
 
@@ -142,7 +142,7 @@
     </section>
 
     <p class="footnote" data-i18n="footer.text">
-      Private by design — credentials and history stay only in this device's localStorage.
+      Private by design — credentials stay in session memory or an AES-GCM encrypted vault on this device.
     </p>
     <p class="credits">
       <span data-i18n="footer.builtBy">Built by</span>
@@ -166,6 +166,22 @@
           </svg>
         </button>
       </div>
+
+      <section id="unlockBox" class="unlock-box" hidden>
+        <strong data-i18n="modal.unlockTitle">Encrypted connection saved</strong>
+        <p class="muted small" data-i18n="modal.unlockHint">Enter your passphrase to unlock credentials for this tab.</p>
+        <form id="unlockForm" class="unlock-form" novalidate>
+          <input
+            id="unlockPassphraseInput"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Passphrase"
+            data-i18n-placeholder="modal.passphrasePlaceholder"
+          />
+          <button type="submit" class="pill-btn" data-i18n="modal.unlock">Unlock</button>
+        </form>
+        <p id="unlockFeedback" class="config-feedback" hidden></p>
+      </section>
 
       <a
         id="guideLink"
@@ -191,25 +207,66 @@
       <form id="configForm" novalidate>
         <div class="field">
           <label for="apiUrlInput" class="label" data-i18n="modal.apiUrl">API URL</label>
-          <input id="apiUrlInput" type="url" placeholder="https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com" autocomplete="off" />
+          <input id="apiUrlInput" type="url" placeholder="https://xxxxxxxxxx.execute-api.sa-east-1.amazonaws.com" autocomplete="off" />
         </div>
+
+        <div id="awsFields">
+          <div class="field">
+            <label for="regionInput" class="label" data-i18n="modal.region">AWS Region</label>
+            <input id="regionInput" type="text" placeholder="sa-east-1" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="s3HostInput" class="label" data-i18n="modal.s3Host">S3 Download Host (optional)</label>
+            <input id="s3HostInput" type="text" placeholder="bucket-name.s3.sa-east-1.amazonaws.com" autocomplete="off" />
+            <p class="muted small field-hint" data-i18n="modal.s3HostHint">Included automatically in new tokens from make tf-output-config.</p>
+          </div>
+          <div class="field">
+            <label for="accessKeyInput" class="label" data-i18n="modal.accessKey">Access Key ID</label>
+            <input id="accessKeyInput" type="text" placeholder="AKIA..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="secretKeyInput" class="label" data-i18n="modal.secretKey">Secret Access Key</label>
+            <input id="secretKeyInput" type="password" placeholder="••••••••" autocomplete="off" />
+          </div>
+        </div>
+
+        <div id="localFields" hidden>
+          <div class="field">
+            <label for="localTokenInput" class="label" data-i18n="modal.localToken">Local API Token</label>
+            <input id="localTokenInput" type="password" placeholder="••••••••" autocomplete="off" />
+            <p class="muted small field-hint" data-i18n="modal.localTokenHint">Printed in the terminal as LOCAL_API_TOKEN when starting local_server.py.</p>
+          </div>
+        </div>
+
         <div class="field">
-          <label for="regionInput" class="label" data-i18n="modal.region">AWS Region</label>
-          <input id="regionInput" type="text" placeholder="us-east-1" autocomplete="off" />
+          <span class="label" data-i18n="modal.storageLabel">Browser storage</span>
+          <div class="storage-toggle" role="radiogroup" aria-label="Browser storage">
+            <label class="soft-radio">
+              <input type="radio" name="storageMode" value="session" checked />
+              <span data-i18n="modal.storageSession">Session only</span>
+            </label>
+            <label class="soft-radio">
+              <input type="radio" name="storageMode" value="vault" />
+              <span data-i18n="modal.storageVault">Encrypted vault</span>
+            </label>
+          </div>
         </div>
-        <div class="field">
-          <label for="accessKeyInput" class="label" data-i18n="modal.accessKey">Access Key ID</label>
-          <input id="accessKeyInput" type="text" placeholder="AKIA..." autocomplete="off" />
+
+        <div id="vaultPassphraseField" class="field" hidden>
+          <label for="vaultPassphraseInput" class="label" data-i18n="modal.vaultPassphrase">Vault passphrase</label>
+          <input id="vaultPassphraseInput" type="password" autocomplete="new-password" placeholder="Min. 6 characters" data-i18n-placeholder="modal.passphrasePlaceholder" />
+          <p class="muted small field-hint" data-i18n="modal.vaultPassphraseHint">Encrypts credentials with PBKDF2 + AES-GCM before saving in localStorage.</p>
         </div>
-        <div class="field">
-          <label for="secretKeyInput" class="label" data-i18n="modal.secretKey">Secret Access Key</label>
-          <input id="secretKeyInput" type="password" placeholder="••••••••" autocomplete="off" />
-        </div>
+
+        <p class="security-note" data-i18n="modal.originNote">
+          Tip: All *.github.io repos under one user share an origin. Use Session only, Encrypted vault, or a custom domain for stronger isolation.
+        </p>
 
         <p id="configFeedback" class="config-feedback" hidden></p>
 
         <div class="modal-actions">
           <button id="useLocalBtn" type="button" class="soft-action" data-i18n="modal.useLocal">Use local (:8080)</button>
+          <button id="lockVaultBtn" type="button" class="soft-action" hidden data-i18n="modal.lock">Lock</button>
           <button id="clearConfigBtn" type="button" class="danger-link" data-i18n="modal.clear">Clear</button>
           <button type="submit" class="pill-btn" data-i18n="modal.save">Save</button>
         </div>
@@ -219,7 +276,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="sigv4.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="sigv4.js?v=10"></script>
+  <script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>
